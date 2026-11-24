@@ -1,0 +1,57 @@
+# Talaxia Data Quality: its server and web app. A separate application, with its own version, releases, users, projects
+# and storage (one SQLite file, dq.db, in the volume dq-data) while it is a prototype. It joins the studio's Docker
+# network "talaxia" only to fetch JDBC drivers from the studio (TALAXIA_DQ_TOKEN, the same value in both .env files),
+# so the studio must be running first.
+# Open http://localhost:8090 and sign in as admin (the password: TALAXIA_DQ_ADMIN_PASSWORD, or the one the server prints
+# once at first start: docker compose logs dq-server | grep "initial admin").
+name: talaxia-dq
+services:
+  dq-server:
+    build:
+      context: ./server
+      additional_contexts:
+        repo: .   # the whole repository, read for the version and Git commit
+    environment:
+      TZ: ${TZ:-UTC}
+      TALAXIA_DQ_ADMIN_USERNAME: ${TALAXIA_DQ_ADMIN_USERNAME:-admin}
+      TALAXIA_DQ_ADMIN_PASSWORD: ${TALAXIA_DQ_ADMIN_PASSWORD:-}
+      TALAXIA_DQ_SECRET_KEY: ${TALAXIA_DQ_SECRET_KEY:-}   # empty: a key file in the volume (keep it with the backups)
+      TALAXIA_STUDIO_URL: ${TALAXIA_STUDIO_URL:-http://server:8080}
+      TALAXIA_DQ_TOKEN: ${TALAXIA_DQ_TOKEN:-}
+      TALAXIA_STUDIO_LINK: ${TALAXIA_STUDIO_LINK:-}   # where users open the studio (a link in the user menu)
+      JAVA_TOOL_OPTIONS: ${TALAXIA_DQ_JAVA_OPTIONS:--Xmx512m}
+    volumes:
+      - dq-data:/var/lib/talaxia-dq
+    networks:
+      - default
+      - talaxia
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "${TALAXIA_DQ_SERVER_CPUS:-2.0}"
+          memory: ${TALAXIA_DQ_SERVER_MEMORY:-768m}
+
+  dq-web:
+    build:
+      context: ./web
+      additional_contexts:
+        repo: .
+    ports:
+      - "${TALAXIA_DQ_PORT:-8090}:80"
+    depends_on:
+      - dq-server
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 128m
+
+volumes:
+  dq-data:
+
+networks:
+  talaxia:
+    name: talaxia
+    external: true
