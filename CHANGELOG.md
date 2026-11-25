@@ -19,9 +19,7 @@ Match analysis: rows of one table that describe the same thing.
 - **Matching functions**: every similarity of Apache Commons Text (Levenshtein, Jaro-Winkler, Jaccard, cosine on words,
   Hamming, longest common subsequence, fuzzy score) and every phonetic encoder of Apache Commons Codec (Soundex,
   Refined Soundex, Metaphone, Double Metaphone, Caverphone 1 and 2, Cologne, NYSIIS, match rating approach,
-  Daitch-Mokotoff, Beider-Morse), with Data Quality's exact, Jaro and q-grams. Each says its library. Talend's
-  dataquality-record-linkage is not in this release: its repository could not be reached from the build; its functions
-  join when it can.
+  Daitch-Mokotoff, Beider-Morse), with Data Quality's exact, Jaro and q-grams. Each says its library.
 - **The run** reads the key, blocking, compared and date columns of at most 200,000 rows (Settings › *Rows matched at
   most* can set fewer; a sample of every nth row, or a row filter, for larger tables), compares each block of at most
   *Rows per block at most* rows (1,000; larger blocks are reported, not compared) and joins matched pairs into groups.

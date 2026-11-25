@@ -315,7 +315,6 @@ export interface MatchFunction {
 }
 export interface MatchFunctions {
   libraries: Record<string, MatchFunction[]>;
-  note: string;
 }
 export interface BlockSizes {
   rowsSampled: number;

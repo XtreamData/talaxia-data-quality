@@ -20,7 +20,6 @@ const A: AnalysisView = {
 const col = (name: string, kind: Column["kind"], primaryKey = false): Column => ({ name, type: kind === "TEXT" ? "varchar" : "int4", size: 40, scale: 0, nullable: true, jdbcType: 12, kind, primaryKey });
 const COLS = [col("contact_id", "NUMBER", true), col("first_name", "TEXT"), col("last_name", "TEXT"), col("email", "TEXT"), col("postal_code", "TEXT"), col("updated_at", "DATE")];
 const FUNCTIONS = {
-  note: "",
   libraries: {
     "Apache Commons Text": [{ id: "jaroWinkler", label: "Jaro-Winkler", library: "Apache Commons Text", description: "", rule: true, blocking: false, needsN: false },
       { id: "levenshtein", label: "Levenshtein", library: "Apache Commons Text", description: "", rule: true, blocking: false, needsN: false }],

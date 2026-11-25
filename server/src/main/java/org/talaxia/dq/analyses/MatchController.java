@@ -90,7 +90,6 @@ public class MatchController {
     public Map<String, Object> functions() {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("libraries", MatchFunctions.byLibrary());
-        out.put("note", "Talend's dataquality-record-linkage is not in this build: its repository could not be reached. Its functions join when it can.");
         return out;
     }
 
