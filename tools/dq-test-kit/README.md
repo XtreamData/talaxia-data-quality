@@ -1,6 +1,6 @@
 # Data Quality test kit
 
-Two sample tables, on PostgreSQL and MySQL, and a script that analyses them through Data Quality and checks every
+Three sample tables, on PostgreSQL and MySQL, and a script that analyses them through Data Quality and checks every
 figure. Use it to try Data Quality, and to check a release: the figures must not change.
 
 ## The sample table: `customers`
@@ -42,6 +42,17 @@ figures. With MySQL's default collation, `Active`, `ACTIVE` and `active` would c
 key: 150 orders name a customer that doesn't exist (10001 and up), 20 have no customer, and 400 customers have no
 order. `expected/relations.json` holds the figures of the redundancy analysis orders → customers (both ways) and of the
 dependency analysis of `customers` (postal_code → city, customer_id → email), with its 20 largest conflicts.
+
+## The third table: `contacts` (0.5.0)
+
+3,000 contacts of a CRM import (`contact_id`, `first_name`, `last_name`, `email`, `phone`, `street`, `postal_code`,
+`city`, `birth_date`, `updated_at`) for match analyses: 2,640 people, of whom 300 have a near-duplicate (a typo in a
+name, another e-mail domain, first and last name swapped, names in capitals with the phone written another way, a
+missing e-mail, a shortened street), 60 an exact copy, and 40 rows are near-misses: another person who looks alike (a
+relative at the same address, a namesake in the same postal code). `expected/contacts.json` says which person each row
+is. The kit's match analysis blocks on `postal_code` with two rules (*person*: names, birth date, e-mail; *contact*:
+e-mail, birth date, phone) and must find at least 95 % of the pairs of one person's rows, with at most 2 % of the rows
+in a group with another person.
 
 ## Start the sample databases
 
@@ -88,6 +99,9 @@ Project DQ test kit (1) on http://localhost:8090
   Customer dependencies on mysql: run 13 SUCCEEDED in 0.2 s, score 99.7745 %
   mysql redundancy and dependency: all 50 figures match
   Orders on postgres to customers on mysql: run 14 SUCCEEDED in 0.1 s, score 99.43 %
+  Contacts duplicates on postgres: run 22 SUCCEEDED in 0.1 s, 350 groups, 707 rows in groups, 31 to review
+  Contacts duplicates on postgres: recall 97.8% (358 of 366 pairs), rows in a wrong group 11 (0.37%)
+  ...
   across connections: all 13 figures match
 ```
 

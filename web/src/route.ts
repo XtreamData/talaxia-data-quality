@@ -17,8 +17,8 @@ export type Route =
   | { page: "patterns"; project: number; pattern?: string }
   | { page: "admin"; tab: AdminTab };
 export type AdminTab = "users" | "projects" | "settings" | "audit";
-export type AnalysisTab = "results" | "source" | "indicators" | "options" | "history";
-const ANALYSIS_TABS: AnalysisTab[] = ["results", "source", "indicators", "options", "history"];
+export type AnalysisTab = "results" | "matching" | "source" | "indicators" | "options" | "history";
+const ANALYSIS_TABS: AnalysisTab[] = ["results", "matching", "source", "indicators", "options", "history"];
 
 export function parse(hash: string): Route {
   const parts = hash.replace(/^#\/?/, "").split("/").filter(Boolean);

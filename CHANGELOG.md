@@ -3,6 +3,39 @@
 What changed in each version of Talaxia Data Quality. Versions follow semantic versioning: the middle number grows with
 new features, the last with fixes only. Each version is a Git tag (`v0.1.0`); `scripts/update.sh 0.1.0` installs it.
 
+## Unreleased
+
+Match analysis: rows of one table that describe the same thing.
+
+- **New analysis › Match analysis**: the table, its key columns (the primary key is suggested; they fetch a group's rows
+  again), the columns to compare and a date of change. Data Quality proposes a blocking key and a first rule; the
+  **Matching** tab sets them:
+  - **Blocking key**: only rows with the same key are compared. Parts of a column and a function (exact, lower case
+    trimmed, first or last n characters, or a phonetic code), joined. A chart of block sizes on the first 10,000 rows.
+  - **Match rules**: columns, each with a function, a weight and how nulls compare (match nothing, nulls, anything); a
+    match threshold and a confident threshold. A pair matches when any rule does; below confident it is to review.
+  - **Try it**: the rules, saved or not, on the first 1,000 rows: the pairs near the threshold, matched or not, with their
+    values and each column's similarity.
+- **Matching functions**: every similarity of Apache Commons Text (Levenshtein, Jaro-Winkler, Jaccard, cosine on words,
+  Hamming, longest common subsequence, fuzzy score) and every phonetic encoder of Apache Commons Codec (Soundex,
+  Refined Soundex, Metaphone, Double Metaphone, Caverphone 1 and 2, Cologne, NYSIIS, match rating approach,
+  Daitch-Mokotoff, Beider-Morse), with Data Quality's exact, Jaro and q-grams. Each says its library. Talend's
+  dataquality-record-linkage is not in this release: its repository could not be reached from the build; its functions
+  join when it can.
+- **The run** reads the key, blocking, compared and date columns of at most 200,000 rows (Settings › *Rows matched at
+  most* can set fewer; a sample of every nth row, or a row filter, for larger tables), compares each block of at most
+  *Rows per block at most* rows (1,000; larger blocks are reported, not compared) and joins matched pairs into groups.
+  It keeps the figures and each group's key values and pairs, never the other values. 198,000 rows: about a minute in
+  the server's 512 MB.
+- **Results**: score (rows not in a group), rows read, rows in groups, groups, groups to review, a chart of group sizes;
+  the groups, largest first or to review, found by key; a group's rows fetched live by key (Data Stewards), its
+  suggested master (the most complete row, the most recent by the date of change) and its pairs to review with the
+  columns that differ. Data Quality only reads: it never merges or deletes.
+- Columns show which are the table's primary key.
+- Test kit: a third table `contacts` (3,000 rows: 300 near-duplicates, 60 exact copies, 40 near-misses). `run.py`
+  checks the match analysis on each database: at least 95 % of the planted duplicate pairs found (97.8 %), at most 2 %
+  of rows in a wrong group (0.37 %). Load the sample databases again: `docker compose down -v && docker compose up -d`.
+
 ## 0.4.0 (2026-11-25)
 
 Kinds of analysis: redundancy and functional dependency.
