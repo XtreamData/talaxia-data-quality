@@ -27,7 +27,7 @@ final class Matching {
     record Pair(int a, int b, double score, int rule, boolean confident) {
     }
 
-    /** A group: its rows (ascending), its matched pairs (positions within rows), to review, the lowest pair score. */
+    /** A group: its rows (ascending), its matched pairs (positions within rows; the weakest, at most 200), to review, the lowest pair score. */
     record Group(List<Integer> rows, List<Pair> pairs, boolean review, double minScore) {
     }
 
@@ -162,25 +162,37 @@ final class Matching {
                 work.add(e.getValue());
             }
         }
-        ConcurrentLinkedQueue<Pair> matched = new ConcurrentLinkedQueue<>();
+        // a group never spans two blocks: each block's pairs make its groups, then are dropped (bounded memory)
+        ConcurrentLinkedQueue<Group> found = new ConcurrentLinkedQueue<>();
         AtomicLong compared = new AtomicLong();
+        AtomicLong matchedPairs = new AtomicLong();
         // the largest blocks first, so the work spreads evenly
         work.sort(Comparator.comparingInt((List<Integer> b) -> -b.size()));
         work.parallelStream().forEach(block -> {
             if (stopped.getAsBoolean()) return;
+            List<Pair> local = new ArrayList<>();
             for (int x = 0; x < block.size(); x++) {
                 for (int y = x + 1; y < block.size(); y++) {
                     Pair pair = p.compare(block.get(x), block.get(y));
-                    if (pair.rule() >= 0) matched.add(pair);
+                    if (pair.rule() >= 0) local.add(new Pair(x, y, pair.score(), pair.rule(), pair.confident()));
                 }
                 compared.addAndGet(block.size() - x - 1);
             }
+            matchedPairs.addAndGet(local.size());
+            for (Group g : groups(block.size(), local)) {
+                List<Integer> rowsOf = g.rows().stream().map(block::get).toList();
+                found.add(new Group(rowsOf, g.pairs(), g.review(), g.minScore()));
+            }
         });
-        List<Group> groups = groups(rows.size(), new ArrayList<>(matched));
+        List<Group> groups = new ArrayList<>(found);
+        groups.sort(Comparator.comparingInt((Group g) -> -g.rows().size()).thenComparingInt(g -> g.rows().get(0)));
         all.sort(Comparator.comparingInt((Block b) -> -b.size()));
-        return new Outcome(rows.size(), rows.size() - blocked, blocks.size(), largest, tooLarge, rowsTooLarge, compared.get(), matched.size(), groups,
-                List.copyOf(all.subList(0, Math.min(10, all.size()))));
+        return new Outcome(rows.size(), rows.size() - blocked, blocks.size(), largest, tooLarge, rowsTooLarge, compared.get(), (int) matchedPairs.get(),
+                groups, List.copyOf(all.subList(0, Math.min(10, all.size()))));
     }
+
+    /** The pairs a group keeps: at most this many, the weakest first (those worth a look). */
+    static final int PAIRS_KEPT = 200;
 
     /** Matched pairs joined into groups (union-find): largest first, then by their first row. */
     static List<Group> groups(int n, List<Pair> pairs) {
@@ -214,7 +226,8 @@ final class Matching {
                 min = Math.min(min, p.score());
                 review |= !p.confident();
             }
-            local.sort(Comparator.comparingInt(Pair::a).thenComparingInt(Pair::b));
+            local.sort(Comparator.comparingDouble(Pair::score).thenComparingInt(Pair::a).thenComparingInt(Pair::b));
+            if (local.size() > PAIRS_KEPT) local = new ArrayList<>(local.subList(0, PAIRS_KEPT));
             out.add(new Group(List.copyOf(rows), List.copyOf(local), review, min));
         }
         out.sort(Comparator.comparingInt((Group g) -> -g.rows().size()).thenComparingInt(g -> g.rows().get(0)));

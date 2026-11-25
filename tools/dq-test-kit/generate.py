@@ -347,6 +347,146 @@ def expected_relations(rows, orders):
     return out
 
 
+# ------------------------------------------------------------------------------------------------- 0.5.0: contacts
+
+CONTACTS = 3000
+NEAR, EXACT, MISSES = 300, 60, 40
+STREETS = ["Storgatan", "Kungsgatan", "Drottninggatan", "Skolgatan", "Parkvägen", "Kyrkogatan", "Hamngatan", "Bergsvägen",
+           "Ringvägen", "Sjögatan", "Torggatan", "Ängsvägen"]
+CONTACT_COLUMNS = [
+    ("contact_id", "INTEGER NOT NULL PRIMARY KEY", "INT NOT NULL PRIMARY KEY"),
+    ("first_name", "VARCHAR(40)", "VARCHAR(40)"),
+    ("last_name", "VARCHAR(60)", "VARCHAR(60)"),
+    ("email", "VARCHAR(120)", "VARCHAR(120)"),
+    ("phone", "VARCHAR(30)", "VARCHAR(30)"),
+    ("street", "VARCHAR(80)", "VARCHAR(80)"),
+    ("postal_code", "VARCHAR(10)", "VARCHAR(10)"),
+    ("city", "VARCHAR(60)", "VARCHAR(60)"),
+    ("birth_date", "DATE", "DATE"),
+    ("updated_at", "TIMESTAMP NOT NULL", "DATETIME NOT NULL"),
+]
+
+
+def typo(r, word):
+    """One edit a person makes: two letters swapped, one dropped, one doubled, one wrong."""
+    if len(word) < 4:
+        return word + word[-1]
+    i = r.randint(1, len(word) - 2)
+    kind = r.choice(["swap", "drop", "double", "wrong"])
+    if kind == "swap":
+        return word[:i] + word[i + 1] + word[i] + word[i + 2:]
+    if kind == "drop":
+        return word[:i] + word[i + 1:]
+    if kind == "double":
+        return word[:i] + word[i] + word[i:]
+    return word[:i] + r.choice("aeiounrst") + word[i + 1:]
+
+
+def make_contacts():
+    """A CRM import: 2,600 people, then 300 near-duplicates of some (a typo, another e-mail, swapped names, capitals, a
+    missing e-mail, a reformatted phone or street), 60 exact copies, and 40 near-misses: other people who look alike (a
+    relative at the same address, or a namesake in the same postal code). Each row's person is kept in the expected file."""
+    r = random.Random(SEED + 3)
+    postals = sorted({f"{r.randint(100, 989)} {r.randint(10, 99)}" for _ in range(1600)})[:1500]
+    base = []
+    for k in range(CONTACTS - NEAR - EXACT - MISSES):
+        first, last = r.choice(FIRST), r.choice(LAST)
+        local = r.choice([f"{first}.{last}", f"{first[0]}{last}", f"{first}{r.randint(1, 99)}"]).lower()
+        base.append(dict(first_name=first, last_name=last,
+                         email=None if r.random() < 0.05 else f"{local}@{r.choice(DOMAINS)}",
+                         phone=None if r.random() < 0.08 else f"+46 7{r.randint(0, 9)} {r.randint(100, 999)} {r.randint(10, 99)} {r.randint(10, 99)}",
+                         street=f"{r.choice(STREETS)} {r.randint(1, 80)}", postal_code=r.choice(postals), city=r.choice(CITIES["SE"]),
+                         birth_date=None if r.random() < 0.06 else dt.date(1940, 1, 1) + dt.timedelta(days=r.randint(0, 25000)),
+                         person=k))
+    rows = [dict(b) for b in base]
+    people = len(base)
+
+    def stamp():
+        return dt.datetime(2020, 1, 1) + dt.timedelta(seconds=r.randint(0, 6 * 365 * 86400))
+
+    duplicates = []
+    for b in r.sample(base, NEAR):
+        d = dict(b)
+        change = r.choice(["first", "last", "email", "swap", "noemail", "capitals", "street"])
+        if change == "first":
+            d["first_name"] = typo(r, d["first_name"])
+        elif change == "last":
+            d["last_name"] = typo(r, d["last_name"])
+        elif change == "email" and d["email"]:
+            d["email"] = d["email"].split("@")[0] + "@" + r.choice([x for x in DOMAINS if x not in d["email"]])
+        elif change == "swap":
+            d["first_name"], d["last_name"] = d["last_name"], d["first_name"]
+        elif change == "noemail":
+            d["email"] = None
+            d["first_name"] = typo(r, d["first_name"])
+        elif change == "capitals":
+            d["first_name"], d["last_name"] = d["first_name"].upper(), d["last_name"].upper()
+            if d["phone"]:
+                d["phone"] = "0" + d["phone"][4:].replace(" ", "-", 1)
+        else:
+            d["street"] = d["street"].replace("gatan", "g.").replace("vägen", "v.")
+        d["kind"] = "near:" + change
+        rows.append(d)
+    for b in r.sample(base, EXACT):
+        d = dict(b)
+        d["kind"] = "exact"
+        rows.append(d)
+    misses = []
+    for b in r.sample(base, MISSES):
+        people += 1
+        if r.random() < 0.5:
+            # a relative at the same address
+            first = r.choice([x for x in FIRST if x[0] != b["first_name"][0]])
+            d = dict(b, first_name=first, email=f"{first}.{b['last_name']}@{r.choice(DOMAINS)}".lower(),
+                     phone=f"+46 7{r.randint(0, 9)} {r.randint(100, 999)} {r.randint(10, 99)} {r.randint(10, 99)}",
+                     birth_date=dt.date(1940, 1, 1) + dt.timedelta(days=r.randint(0, 25000)), person=people)
+        else:
+            # a namesake in the same postal code, another street
+            d = dict(b, email=f"{b['first_name'][0]}{b['last_name']}{r.randint(100, 999)}@{r.choice(DOMAINS)}".lower(),
+                     phone=f"+46 8 {r.randint(100, 999)} {r.randint(10, 99)} {r.randint(10, 99)}", street=f"{r.choice(STREETS)} {r.randint(81, 120)}",
+                     birth_date=dt.date(1940, 1, 1) + dt.timedelta(days=r.randint(0, 25000)), person=people)
+        d["kind"] = "miss"
+        rows.append(d)
+    r.shuffle(rows)
+    for k, row in enumerate(rows):
+        row["contact_id"] = 50_001 + k
+        row["updated_at"] = stamp()
+    return rows
+
+
+def write_contacts(rows):
+    names = ", ".join(c[0] for c in CONTACT_COLUMNS)
+    body = "".join(
+        f"INSERT INTO contacts ({names}) VALUES\n" + ",\n".join("(" + ", ".join(sql_value(x[c[0]]) for c in CONTACT_COLUMNS) + ")" for x in rows[i:i + 500]) + ";\n"
+        for i in range(0, len(rows), 500))
+    head = f"""-- Talaxia Data Quality test kit: the sample table `contacts`, {CONTACTS:,} rows, for match analyses (DQ 0.5.0).
+-- Made by tools/dq-test-kit/generate.py (seed {SEED}); do not edit, run the script again.
+-- Planted: {NEAR} near-duplicates (a typo, another e-mail, swapped names, capitals, a missing e-mail, a shortened street),
+-- {EXACT} exact copies, {MISSES} near-misses (a relative at the same address, a namesake in the same postal code).
+"""
+    pg = head + "\nCREATE TABLE contacts (\n" + ",\n".join(f"    {c[0]} {c[1]}" for c in CONTACT_COLUMNS) + "\n);\n\n" + body + """
+GRANT SELECT ON contacts TO dq_reader;
+ANALYZE contacts;
+"""
+    my = head + "SET NAMES utf8mb4;\nCREATE TABLE contacts (\n" + ",\n".join(f"    {c[0]} {c[2]}" for c in CONTACT_COLUMNS) \
+        + "\n) DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_bin;\n\n" + body + """
+GRANT SELECT ON contacts TO 'dq_reader'@'%';
+ANALYZE TABLE contacts;
+"""
+    (HERE / "sql/postgres/03-contacts.sql").write_text(pg, encoding="utf-8")
+    (HERE / "sql/mysql/03-contacts.sql").write_text(my, encoding="utf-8")
+    persons = {}
+    for x in rows:
+        persons.setdefault(x["person"], []).append(x["contact_id"])
+    out = {"rows": len(rows), "people": len(persons),
+           "duplicates": sorted(sorted(ids) for ids in persons.values() if len(ids) > 1),
+           "kinds": {str(x["contact_id"]): x["kind"] for x in rows if "kind" in x},
+           "person": {str(x["contact_id"]): x["person"] for x in rows},
+           "recallAtLeast": 0.95, "wrongAtMost": 0.02}
+    (HERE / "expected/contacts.json").write_text(json.dumps(out, indent=None, ensure_ascii=False) + "\n", encoding="utf-8")
+    return out
+
+
 COLUMNS = [
     # name, PostgreSQL type, MySQL type, kind, default (as SQL text) or None
     ("customer_id", "INTEGER NOT NULL PRIMARY KEY", "INT NOT NULL PRIMARY KEY", "NUMBER", None),
@@ -578,8 +718,10 @@ if __name__ == "__main__":
     orders = make_orders()
     write_orders(orders)
     rel = expected_relations(rows, orders)
+    contacts = write_contacts(make_contacts())
     for name, c in e["columns"].items():
         print(f"{name:15} nulls {c['nullCount']:5}  blanks {c.get('blankCount', '-'):>5}  distinct {c['distinctCount']:6}  duplicates {c['duplicateCount']:5}")
     print("orders in customers:", {k: v for k, v in rel["redundancy"].items() if k.startswith("red:")})
+    print(f"contacts: {contacts['rows']} rows, {contacts['people']} people, {len(contacts['duplicates'])} people with duplicates")
     for k, d in rel["dependency"].items():
         print(f"{k}: strength {d['fd:strength']}, {d['fd:conflicts']} conflicts, {d['fd:conflictRows']} rows, {d['fd:skipped']} skipped")

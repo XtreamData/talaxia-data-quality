@@ -295,6 +295,68 @@ def dependency(api, pid, db, conn, rel):
     return checked, problems
 
 
+MATCH = {
+    "keyColumns": ["contact_id"], "dateColumn": "updated_at",
+    "blocking": [{"column": "postal_code", "function": "exact"}],
+    "rules": [
+        {"name": "person", "threshold": 0.88, "confident": 0.95, "columns": [
+            {"column": "first_name", "function": "jaroWinkler", "weight": 1},
+            {"column": "last_name", "function": "jaroWinkler", "weight": 1},
+            {"column": "birth_date", "function": "exact", "weight": 1, "nulls": "ANY"},
+            {"column": "email", "function": "levenshtein", "weight": 0.5, "nulls": "ANY"}]},
+        {"name": "contact", "threshold": 0.9, "confident": 0.97, "columns": [
+            {"column": "email", "function": "levenshtein", "weight": 2},
+            {"column": "birth_date", "function": "exact", "weight": 1},
+            {"column": "phone", "function": "levenshtein", "weight": 1, "nulls": "ANY"}]},
+    ]}
+
+
+def matching(api, pid, db, conn, contacts):
+    """contacts: the groups found against the people planted: recall (pairs of one person's rows grouped together) and
+    rows in a wrong group (a group holding rows of two people); then a group's rows, fetched by key."""
+    body = {"name": f"Contacts duplicates on {db}", "folder": "Test kit", "kind": "match", "connectionId": conn, "table": "contacts",
+            "columns": [], "match": MATCH, **where(db)}
+    detail = run_to_end(api, pid, upsert(api, pid, body))
+    r = detail["run"]
+    figures = {x["indicator"]: x["value"] for x in detail["results"]}
+    print(f"  {body['name']}: run {r['id']} {r['status']} in {r['millis'] / 1000:.1f} s, {figures.get('match:groups')} groups, "
+          f"{figures.get('match:rowsInGroups')} rows in groups, {figures.get('match:review')} to review")
+    problems = []
+    if r["status"] != "SUCCEEDED":
+        return 1, [f"the run {r['status']}: {r.get('message')}"]
+    if int(figures["match:rowsRead"]) != contacts["rows"]:
+        problems.append(f"rows read {figures['match:rowsRead']} expected {contacts['rows']}")
+    page = api.call("GET", f"/api/projects/{pid}/runs/{r['id']}/groups?limit=5000")
+    group_of = {}
+    for g in page["groups"]:
+        for key in g["keys"]:
+            group_of[key[0]] = g["no"]
+    person = contacts["person"]
+    pairs = found = 0
+    for ids in contacts["duplicates"]:
+        for i in range(len(ids)):
+            for j in range(i + 1, len(ids)):
+                pairs += 1
+                a, b = group_of.get(str(ids[i])), group_of.get(str(ids[j]))
+                found += a is not None and a == b
+    recall = found / pairs
+    members = {}
+    for k, g in group_of.items():
+        members.setdefault(g, set()).add(person[k])
+    wrong = sum(1 for k, g in group_of.items() if len(members[g]) > 1)
+    share = wrong / contacts["rows"]
+    print(f"  {body['name']}: recall {recall:.1%} ({found} of {pairs} pairs), rows in a wrong group {wrong} ({share:.2%})")
+    if recall < contacts["recallAtLeast"]:
+        problems.append(f"recall {recall:.1%} below {contacts['recallAtLeast']:.0%}")
+    if share > contacts["wrongAtMost"]:
+        problems.append(f"rows in a wrong group {share:.2%} above {contacts['wrongAtMost']:.0%}")
+    first = page["groups"][0]
+    rows = api.call("POST", f"/api/projects/{pid}/runs/{r['id']}/groups/{first['no']}/rows")
+    if len(rows["rows"]) != min(first["size"], 100) or any(x is None for x in rows["rows"]) or rows["master"] < 0:
+        problems.append(f"rows of group {first['no']}: {len(rows['rows'])} rows, master {rows['master']}")
+    return 4, problems
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--url", default="http://localhost:8090")
@@ -320,6 +382,7 @@ def main():
 
     refs = pattern_refs(api, pid, expected)
     rel = json.loads((HERE / "expected/relations.json").read_text(encoding="utf-8"))
+    contacts = json.loads((HERE / "expected/contacts.json").read_text(encoding="utf-8"))
     connected = {}
     failed = False
     for db in [d.strip() for d in args.databases.split(",") if d.strip()]:
@@ -360,6 +423,10 @@ def main():
         n1, p1 = redundancy(api, pid, f"Orders to customers on {db}", conn["id"], db, conn["id"], db, rel)
         n2, p2 = dependency(api, pid, db, conn["id"], rel)
         failed |= report(db + " redundancy and dependency", n1 + n2, p1 + p2)
+
+        # 0.5.0: match analysis
+        n3, p3 = matching(api, pid, db, conn["id"], contacts)
+        failed |= report(db + " matching", n3, p3)
 
     if "postgres" in connected and "mysql" in connected:
         n, p = redundancy(api, pid, "Orders on postgres to customers on mysql", connected["postgres"], "postgres", connected["mysql"], "mysql", rel)
