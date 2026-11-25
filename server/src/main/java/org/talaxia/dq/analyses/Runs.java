@@ -42,6 +42,17 @@ public class Runs {
     public record Value(String value, boolean isNull, boolean hidden, long count) {
     }
 
+    /** A group of a match run: its rows' key values, its matched pairs. */
+    public record GroupRow(int no, int size, boolean review, double minScore, List<List<String>> keys, List<GroupPair> pairs) {
+    }
+
+    /** a, b: positions in the group's keys; rule: the rule's index. */
+    public record GroupPair(int a, int b, double score, int rule, boolean confident) {
+    }
+
+    public record GroupPage(long total, long review, List<GroupRow> groups) {
+    }
+
     static final RowMapper<Run> ROW = (rs, n) -> new Run(rs.getLong("id"), rs.getLong("analysis_id"), rs.getLong("project_id"), rs.getInt("version"),
             Status.valueOf(rs.getString("status")), rs.getString("started_by"), rs.getString("queued_at"), rs.getString("started_at"),
             rs.getString("ended_at"), rs.getString("connection_name"), rs.getString("flavour"), rs.getString("product"), rs.getString("row_filter"),
@@ -49,9 +60,71 @@ public class Runs {
             rs.getInt("queries_total"), rs.getInt("queries_done"), rs.getInt("queries_failed"), rs.getString("message"), rs.getString("stopped_by"));
 
     private final JdbcClient db;
+    private final org.springframework.jdbc.core.JdbcTemplate template;
+    private final com.fasterxml.jackson.databind.ObjectMapper json;
 
-    public Runs(JdbcClient db) {
+    public Runs(JdbcClient db, org.springframework.jdbc.core.JdbcTemplate template, com.fasterxml.jackson.databind.ObjectMapper json) {
         this.db = db;
+        this.template = template;
+        this.json = json;
+    }
+
+    /** Saves a match run's groups, at once. */
+    @Transactional
+    public void groups(long runId, List<GroupRow> groups) {
+        template.batchUpdate("INSERT INTO run_groups (run_id, group_no, size, review, min_score, keys, pairs) VALUES (?, ?, ?, ?, ?, ?, ?)", groups, 1000,
+                (ps, g) -> {
+                    ps.setLong(1, runId);
+                    ps.setInt(2, g.no());
+                    ps.setInt(3, g.size());
+                    ps.setInt(4, g.review() ? 1 : 0);
+                    ps.setDouble(5, g.minScore());
+                    ps.setString(6, write(g.keys()));
+                    List<List<Object>> pairs = new ArrayList<>();
+                    for (GroupPair p : g.pairs()) pairs.add(List.of(p.a(), p.b(), Math.round(p.score() * 10000) / 10000.0, p.rule(), p.confident() ? 1 : 0));
+                    ps.setString(7, write(pairs));
+                });
+    }
+
+    /** A page of a run's groups: largest first; review: only those to review; key: groups with a key value containing it. */
+    public GroupPage groups(long runId, boolean review, String key, int offset, int limit) {
+        String where = "run_id = ?" + (review ? " AND review = 1" : "") + (key == null || key.isBlank() ? "" : " AND keys LIKE ? ESCAPE '\\'");
+        List<Object> params = new ArrayList<>(List.of(runId));
+        if (key != null && !key.isBlank()) params.add("%" + key.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%");
+        long total = db.sql("SELECT count(*) FROM run_groups WHERE " + where).params(params).query(Long.class).single();
+        long toReview = db.sql("SELECT count(*) FROM run_groups WHERE run_id = ? AND review = 1").param(runId).query(Long.class).single();
+        List<Object> page = new ArrayList<>(params);
+        page.add(limit);
+        page.add(offset);
+        List<GroupRow> rows = db.sql("SELECT * FROM run_groups WHERE " + where + " ORDER BY group_no LIMIT ? OFFSET ?").params(page).query(this::group).list();
+        return new GroupPage(total, toReview, rows);
+    }
+
+    public Optional<GroupRow> group(long runId, int no) {
+        return db.sql("SELECT * FROM run_groups WHERE run_id = ? AND group_no = ?").params(runId, no).query(this::group).optional();
+    }
+
+    private GroupRow group(java.sql.ResultSet rs, int n) throws java.sql.SQLException {
+        try {
+            List<List<String>> keys = json.readValue(rs.getString("keys"), new com.fasterxml.jackson.core.type.TypeReference<List<List<String>>>() {
+            });
+            List<List<Number>> raw = json.readValue(rs.getString("pairs"), new com.fasterxml.jackson.core.type.TypeReference<List<List<Number>>>() {
+            });
+            List<GroupPair> pairs = new ArrayList<>();
+            for (List<Number> p : raw) pairs.add(new GroupPair(p.get(0).intValue(), p.get(1).intValue(), p.get(2).doubleValue(), p.get(3).intValue(),
+                    p.get(4).intValue() == 1));
+            return new GroupRow(rs.getInt("group_no"), rs.getInt("size"), rs.getInt("review") == 1, rs.getDouble("min_score"), keys, pairs);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new IllegalStateException("A group in dq.db could not be read: " + e.getOriginalMessage());
+        }
+    }
+
+    private String write(Object o) {
+        try {
+            return json.writeValueAsString(o);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /** A new run, queued; null when the analysis already has one queued or running. */

@@ -56,7 +56,7 @@ public class Jdbc {
      * default when the database gives a plain value (not a function such as a sequence or the current time).
      */
     public record Column(String name, String type, int size, int scale, boolean nullable, String remarks, int jdbcType, String kind,
-            String defaultValue) {
+            String defaultValue, boolean primaryKey) {
     }
 
     /** The source database (or its driver) failed: 502, with the database's own words. */
@@ -139,6 +139,12 @@ public class Jdbc {
         return with(t, c -> {
             List<Column> out = new ArrayList<>();
             boolean catalog = "catalog".equals(kind);
+            java.util.Set<String> keys = new java.util.HashSet<>();
+            try (ResultSet pk = c.getMetaData().getPrimaryKeys(catalog ? container : null, catalog ? null : container, table)) {
+                while (pk.next()) keys.add(pk.getString("COLUMN_NAME"));
+            } catch (SQLException e) {
+                // a driver without primary keys: none marked
+            }
             try (ResultSet rs = c.getMetaData().getColumns(catalog ? container : null, catalog ? null : container, table, "%")) {
                 while (rs.next()) {
                     int jdbcType = rs.getInt("DATA_TYPE");
@@ -150,7 +156,7 @@ public class Jdbc {
                     }
                     out.add(new Column(rs.getString("COLUMN_NAME"), rs.getString("TYPE_NAME"), rs.getInt("COLUMN_SIZE"), rs.getInt("DECIMAL_DIGITS"),
                             rs.getInt("NULLABLE") != DatabaseMetaData.columnNoNulls, rs.getString("REMARKS"), jdbcType,
-                            org.talaxia.dq.analyses.Indicators.Kind.of(jdbcType).name(), def));
+                            org.talaxia.dq.analyses.Indicators.Kind.of(jdbcType).name(), def, keys.contains(rs.getString("COLUMN_NAME"))));
                 }
             }
             return out;

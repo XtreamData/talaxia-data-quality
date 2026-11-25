@@ -47,6 +47,17 @@
       <groupId>org.flywaydb</groupId>
       <artifactId>flyway-core</artifactId>
     </dependency>
+    <!-- match analysis: similarity (Levenshtein, Jaro-Winkler, Jaccard, cosine ...) and phonetic encoders (Soundex, Double
+         Metaphone, Cologne ...). Talend's dataquality-record-linkage joins them when its repository can be reached. -->
+    <dependency>
+      <groupId>org.apache.commons</groupId>
+      <artifactId>commons-text</artifactId>
+      <version>1.13.1</version>
+    </dependency>
+    <dependency>
+      <groupId>commons-codec</groupId>
+      <artifactId>commons-codec</artifactId>
+    </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-test</artifactId>

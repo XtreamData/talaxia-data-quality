@@ -288,10 +288,10 @@ export function Shell({ me, onMeChanged, onSignedOut }: { me: Me; onMeChanged: (
           folders={folders}
           folder={route.page === "analysis" ? analyses?.find((a) => a.id === route.analysis)?.folder : undefined}
           onClose={() => setNewAnalysis(false)}
-          onCreated={(a) => {
+          onCreated={(a, ran) => {
             setNewAnalysis(false);
             loadAnalyses();
-            go({ page: "analysis", project: project.id, analysis: a.id, tab: "results" });
+            go({ page: "analysis", project: project.id, analysis: a.id, tab: a.kind === "match" && !ran ? "matching" : "results" });
           }}
         />
       )}

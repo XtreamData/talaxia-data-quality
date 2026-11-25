@@ -49,7 +49,7 @@ public class Analyses {
     }
 
     /** The kinds of analysis; match and correlation come in later releases. */
-    public static final List<String> KINDS = List.of("column", "redundancy", "dependency");
+    public static final List<String> KINDS = List.of("column", "redundancy", "dependency", "match");
 
     /**
      * A redundancy analysis: the values of key columns of table A (the analysis's table) looked for in table B, which may
@@ -82,25 +82,54 @@ public class Analyses {
         }
     }
 
-    /** What an analysis runs: the columns of a column analysis, or its redundancy or dependencies. */
-    public record Definition(List<ColumnDef> columns, String rowFilter, int frequencyValues, Redundancy redundancy, Dependency dependency) {
+    /** A blocking key part: a column and a function (n: of the first or last n characters). */
+    public record BlockingKey(String column, String function, Integer n) {
+    }
+
+    /** A column of a match rule: its similarity function, its weight, and how nulls compare: NONE (match nothing), NULLS (match nulls), ANY. */
+    public record RuleColumn(String column, String function, Double weight, String nulls) {
+    }
+
+    /** A match rule: a pair matches when its weighted similarity reaches the threshold; below confident it is to review. */
+    public record Rule(String name, List<RuleColumn> columns, Double threshold, Double confident) {
+    }
+
+    /**
+     * A match analysis: the key columns that fetch a group's rows again, the blocking key (its parts joined), the rules
+     * (a pair matches when any rule does), the date column that picks the most recent row as master, and a sample (every
+     * nth row) for tables over the row limit.
+     */
+    public record Match(List<String> keyColumns, List<BlockingKey> blocking, List<Rule> rules, String dateColumn, Integer sampleEvery) {
+        /** Every column the run reads: keys, blocking, rules, date. */
+        public List<String> columns() {
+            java.util.LinkedHashSet<String> c = new java.util.LinkedHashSet<>(keyColumns);
+            blocking.forEach(b -> c.add(b.column()));
+            rules.forEach(r -> r.columns().forEach(x -> c.add(x.column())));
+            if (dateColumn != null) c.add(dateColumn);
+            return List.copyOf(c);
+        }
+    }
+
+    /** What an analysis runs: the columns of a column analysis, or its redundancy, dependencies or matching. */
+    public record Definition(List<ColumnDef> columns, String rowFilter, int frequencyValues, Redundancy redundancy, Dependency dependency,
+            Match match) {
         public Definition(List<ColumnDef> columns, String rowFilter, int frequencyValues) {
-            this(columns, rowFilter, frequencyValues, null, null);
+            this(columns, rowFilter, frequencyValues, null, null, null);
         }
 
         public Definition {
             columns = columns == null ? List.of() : columns;
         }
 
-        /** column, redundancy or dependency. */
+        /** column, redundancy, dependency or match. */
         public static String kindOf(Definition d) {
-            return d.redundancy() != null ? "redundancy" : d.dependency() != null ? "dependency" : "column";
+            return d.redundancy() != null ? "redundancy" : d.dependency() != null ? "dependency" : d.match() != null ? "match" : "column";
         }
     }
 
     /** What a Data Steward sends. kind: column (the default), redundancy or dependency. containerKind: schema, catalog (MySQL) or none. */
     public record Body(String name, String folder, String kind, Long connectionId, String containerKind, String container, String table,
-            List<ColumnDef> columns, String rowFilter, Integer frequencyValues, Redundancy redundancy, Dependency dependency) {
+            List<ColumnDef> columns, String rowFilter, Integer frequencyValues, Redundancy redundancy, Dependency dependency, Match match) {
         public String kindValue() {
             return kind == null || kind.isBlank() ? "column" : kind;
         }
@@ -249,10 +278,11 @@ public class Analyses {
     public static Definition definition(Body b, int defaultFrequencyValues) {
         return switch (b.kindValue()) {
             case "column" -> columnDefinition(b, defaultFrequencyValues);
-            case "redundancy" -> new Definition(List.of(), null, 20, redundancy(b.redundancy()), null);
+            case "redundancy" -> new Definition(List.of(), null, 20, redundancy(b.redundancy()), null, null);
             case "dependency" -> new Definition(List.of(), rowFilter(b.rowFilter()), frequencyValues(b, defaultFrequencyValues), null,
-                    dependency(b.dependency()));
-            default -> throw new IllegalArgumentException("kind: column, redundancy or dependency.");
+                    dependency(b.dependency()), null);
+            case "match" -> new Definition(List.of(), rowFilter(b.rowFilter()), 20, null, null, match(b.match()));
+            default -> throw new IllegalArgumentException("kind: column, redundancy, dependency or match.");
         };
     }
 
@@ -297,6 +327,58 @@ public class Analyses {
             out.add(c);
         }
         return new Dependency(List.copyOf(out), d.nulls());
+    }
+
+    public static Match match(Match m) {
+        if (m == null) throw new IllegalArgumentException("A match analysis needs its blocking key and rules.");
+        List<String> keys = m.keyColumns() == null ? List.of() : new ArrayList<>(new LinkedHashSet<>(m.keyColumns()));
+        if (keys.stream().anyMatch(k -> k == null || k.isBlank())) throw new IllegalArgumentException("A key column has no name.");
+        if (keys.size() > 10) throw new IllegalArgumentException("A key has at most 10 columns.");
+        if (m.blocking() == null || m.blocking().isEmpty()) throw new IllegalArgumentException("Add a blocking key: only rows with the same key are compared.");
+        if (m.blocking().size() > 5) throw new IllegalArgumentException("A blocking key has at most 5 parts.");
+        List<BlockingKey> blocking = new ArrayList<>();
+        for (BlockingKey b : m.blocking()) {
+            if (b == null || trim(b.column()) == null) throw new IllegalArgumentException("A blocking key part needs a column.");
+            MatchFunctions.Function f = MatchFunctions.find(b.function()).filter(MatchFunctions.Function::blocking)
+                    .orElseThrow(() -> new IllegalArgumentException("There is no blocking function " + b.function() + "."));
+            Integer n = null;
+            if (f.needsN()) {
+                n = b.n() == null ? 3 : b.n();
+                if (n < 1 || n > 50) throw new IllegalArgumentException("First or last n characters: n from 1 to 50.");
+            }
+            blocking.add(new BlockingKey(b.column(), f.id(), n));
+        }
+        if (m.rules() == null || m.rules().isEmpty()) throw new IllegalArgumentException("Add a match rule.");
+        if (m.rules().size() > 5) throw new IllegalArgumentException("A match analysis has at most 5 rules.");
+        List<Rule> rules = new ArrayList<>();
+        int k = 0;
+        for (Rule r : m.rules()) {
+            k++;
+            if (r == null || r.columns() == null || r.columns().isEmpty()) throw new IllegalArgumentException("Rule " + k + " compares no column.");
+            if (r.columns().size() > 20) throw new IllegalArgumentException("A rule compares at most 20 columns.");
+            List<RuleColumn> cols = new ArrayList<>();
+            for (RuleColumn c : r.columns()) {
+                if (c == null || trim(c.column()) == null) throw new IllegalArgumentException("A column of rule " + k + " has no name.");
+                MatchFunctions.Function f = MatchFunctions.find(c.function()).filter(MatchFunctions.Function::rule)
+                        .orElseThrow(() -> new IllegalArgumentException("There is no matching function " + c.function() + "."));
+                double w = c.weight() == null ? 1 : c.weight();
+                if (!(w > 0) || w > 100) throw new IllegalArgumentException("A weight is above 0, at most 100.");
+                String nulls = c.nulls() == null ? "NONE" : c.nulls();
+                if (!List.of("NONE", "NULLS", "ANY").contains(nulls)) throw new IllegalArgumentException("nulls: NONE, NULLS or ANY.");
+                cols.add(new RuleColumn(c.column(), f.id(), w, nulls));
+            }
+            double t = r.threshold() == null ? 0.85 : r.threshold();
+            double conf = r.confident() == null ? Math.max(t, 0.95) : r.confident();
+            if (t <= 0 || t > 1) throw new IllegalArgumentException("A threshold is above 0, at most 1.");
+            if (conf < t || conf > 1) throw new IllegalArgumentException("The confident threshold is from the rule's threshold to 1.");
+            String name = trim(r.name()) == null ? "Rule " + k : trim(r.name());
+            if (name.length() > 40) throw new IllegalArgumentException("A rule name has at most 40 characters.");
+            rules.add(new Rule(name, List.copyOf(cols), t, conf));
+        }
+        Integer sample = m.sampleEvery();
+        if (sample != null && sample <= 1) sample = null;
+        if (sample != null && sample > 1000) throw new IllegalArgumentException("A sample keeps at least every 1000th row.");
+        return new Match(List.copyOf(keys), List.copyOf(blocking), List.copyOf(rules), trim(m.dateColumn()), sample);
     }
 
     private static String rowFilter(String raw) {

@@ -160,6 +160,8 @@ export interface Column {
   kind: Kind;
   /** the column's default when the database gives a plain value */
   defaultValue?: string;
+  /** part of the table's primary key */
+  primaryKey?: boolean;
 }
 
 // ---------------------------------------------------------------------------------------------- analyses (DQ 0.2.0)
@@ -276,6 +278,101 @@ export interface Dependency {
   /** a null is a value; else rows with a null are skipped */
   includeNulls?: boolean;
 }
+export interface BlockingKey {
+  column: string;
+  function: string;
+  /** first or last n characters */
+  n?: number | null;
+}
+export type Nulls = "NONE" | "NULLS" | "ANY";
+export interface RuleColumn {
+  column: string;
+  function: string;
+  weight: number;
+  nulls: Nulls;
+}
+export interface Rule {
+  name: string;
+  columns: RuleColumn[];
+  threshold: number;
+  confident: number;
+}
+export interface Match {
+  keyColumns: string[];
+  blocking: BlockingKey[];
+  rules: Rule[];
+  dateColumn?: string | null;
+  sampleEvery?: number | null;
+}
+export interface MatchFunction {
+  id: string;
+  label: string;
+  library: string;
+  description: string;
+  rule: boolean;
+  blocking: boolean;
+  needsN: boolean;
+}
+export interface MatchFunctions {
+  libraries: Record<string, MatchFunction[]>;
+  note: string;
+}
+export interface BlockSizes {
+  rowsSampled: number;
+  blocks: number;
+  largest: number;
+  notBlocked: number;
+  blockLimit: number;
+  sizes: FrequencyValue[];
+  largestBlocks: FrequencyValue[];
+}
+export interface TryPair {
+  a: Record<string, string | null>;
+  b: Record<string, string | null>;
+  score: number;
+  rule: string;
+  matched: boolean;
+  confident: boolean;
+  /** per rule, per column */
+  similarities: number[][];
+}
+export interface TryResult {
+  rows: number;
+  pairsCompared: number;
+  matched: number;
+  review: number;
+  groups: number;
+  columns: string[];
+  pairs: TryPair[];
+}
+export interface GroupPair {
+  a: number;
+  b: number;
+  score: number;
+  rule: number;
+  confident: boolean;
+}
+export interface GroupRow {
+  no: number;
+  size: number;
+  review: boolean;
+  minScore: number;
+  keys: (string | null)[][];
+  pairs: GroupPair[];
+}
+export interface GroupPage {
+  total: number;
+  review: number;
+  groups: GroupRow[];
+}
+export interface GroupRows {
+  sql: string;
+  columns: string[];
+  rows: ((string | null)[] | null)[];
+  master: number;
+  pairs: { a: number; b: number; score: number; rule: string; confident: boolean; differs: string[] }[];
+  note?: string;
+}
 /** How results name a dependency. */
 export const pairKey = (p: Pair) => `${p.determinant} \u2192 ${p.dependent}`;
 export interface Definition {
@@ -284,6 +381,7 @@ export interface Definition {
   frequencyValues: number;
   redundancy?: Redundancy | null;
   dependency?: Dependency | null;
+  match?: Match | null;
 }
 export type ContainerKind = "schema" | "catalog" | "none";
 export interface AnalysisBody {
@@ -292,6 +390,7 @@ export interface AnalysisBody {
   kind?: AnalysisKind;
   redundancy?: Redundancy;
   dependency?: Dependency;
+  match?: Match;
   connectionId: number;
   containerKind: ContainerKind;
   container?: string | null;
@@ -537,6 +636,15 @@ export const api = {
   run: (p: number, runId: number) => request<RunDetail>("GET", `/api/projects/${p}/runs/${runId}`),
   stopRun: (p: number, runId: number) => request<RunView>("POST", `/api/projects/${p}/runs/${runId}/stop`),
 
+  matchFunctions: () => request<MatchFunctions>("GET", "/api/match/functions"),
+  blockSizes: (p: number, b: AnalysisBody) => request<BlockSizes>("POST", `/api/projects/${p}/match/blocks`, b),
+  tryMatch: (p: number, b: AnalysisBody) => request<TryResult>("POST", `/api/projects/${p}/match/try`, b),
+  groups: (p: number, runId: number, q: { review?: boolean; key?: string; offset?: number; limit?: number }) =>
+    request<GroupPage>(
+      "GET",
+      `/api/projects/${p}/runs/${runId}/groups?review=${!!q.review}&offset=${q.offset ?? 0}&limit=${q.limit ?? 50}${q.key ? "&key=" + enc(q.key) : ""}`,
+    ),
+  groupRows: (p: number, runId: number, no: number) => request<GroupRows>("POST", `/api/projects/${p}/runs/${runId}/groups/${no}/rows`),
   rows: (p: number, runId: number, b: DrillRequest) => request<DrillRows>("POST", `/api/projects/${p}/runs/${runId}/rows`, b),
   patterns: (p: number) => request<PatternLibrary>("GET", `/api/projects/${p}/patterns`),
   createPattern: (p: number, b: PatternBody) => request<PatternView>("POST", `/api/projects/${p}/patterns`, b),
