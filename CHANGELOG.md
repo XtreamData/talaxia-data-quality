@@ -3,6 +3,14 @@
 What changed in each version of Talaxia Data Quality. Versions follow semantic versioning: the middle number grows with
 new features, the last with fixes only. Each version is a Git tag (`v0.1.0`); `scripts/update.sh 0.1.0` installs it.
 
+## 0.2.1 (2026-11-25)
+
+- **Results**: the table's columns are listed on the left, in the table's order, each with its data type and score;
+  the results of the column picked show on the right, one column at a time (the first when the page opens). The
+  weakest column in the summary row opens that column.
+- **Home**: the last 14 runs fit the analyses table (names, connections and tables wrap).
+- Result tiles are a little wider, so large numbers stay on one line.
+
 ## 0.2.0 (2026-11-25)
 
 Column analysis: profiling the columns of a table.
