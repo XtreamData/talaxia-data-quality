@@ -61,7 +61,7 @@ describe("indicators", () => {
 });
 
 describe("results", () => {
-  test("a column's tiles, its top values with NULL and values not kept, the scores", () => {
+  test("a column's tiles, its top values with NULL and values not kept, the scores", async () => {
     const detail: RunDetail = {
       analysisName: "Customers profile",
       run: { id: 3, analysisId: 1, version: 2, status: "SUCCEEDED", startedBy: "maria", queuedAt: "2026-11-25T07:00:00Z", startedAt: "2026-11-25T07:00:00Z",
@@ -81,17 +81,26 @@ describe("results", () => {
         status: { frequencyTable: [{ isNull: false, hidden: true, count: 8862 }] } },
       scores: { email: 97.5, "": 97.5 },
     };
-    render(<ResultsView detail={detail} labels={{ nullCount: "Null count", frequencyTable: "Frequency table" }} />);
+    render(<ResultsView detail={detail} table="public.customers" labels={{ nullCount: "Null count", frequencyTable: "Frequency table" }} />);
+    // the table's columns in their order, with type and score; the first shown
+    const list = screen.getByRole("navigation", { name: "Columns of public.customers" });
+    expect(within(list).getAllByRole("button").map((b) => b.textContent)).toEqual(["emailvarchar(120)97.5 %", "statusvarchar—"]);
+    expect(screen.queryByRole("region", { name: "Column status" })).toBeNull();
     const email = screen.getByRole("region", { name: "Column email" });
     // the null tile and the (null) bar
     expect(within(email).getAllByText("212")).toHaveLength(2);
     expect(within(email).getByText("2.1 %")).toBeInTheDocument();
     expect(within(email).getByText("(null)")).toBeInTheDocument();
     expect(within(email).getByText("Score 97.5 %")).toBeInTheDocument();
+    await userEvent.click(within(list).getByRole("button", { name: /status/ }));
+    expect(screen.queryByRole("region", { name: "Column email" })).toBeNull();
     const status = screen.getByRole("region", { name: "Column status" });
     expect(within(status).getByText("(not kept)")).toBeInTheDocument();
     expect(within(status).getByText(/relation does not exist/)).toBeInTheDocument();
+    // the weakest column's name opens it
     expect(screen.getByText("Weakest column").nextSibling?.textContent).toBe("email");
+    await userEvent.click(screen.getByRole("button", { name: "email" }));
+    expect(screen.getByRole("region", { name: "Column email" })).toBeInTheDocument();
   });
 
   test("numbers and times as people read them", () => {

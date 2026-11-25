@@ -281,24 +281,29 @@ export function Progress({ run, onStop, canStop }: { run: RunView; onStop: () =>
   );
 }
 
-/** A run's results: the summary line, then a card per column. Figures fill in while the run goes on. */
-export function ResultsView({ detail, labels }: { detail: RunDetail; labels: Record<string, string> }) {
+/**
+ * A run's results: the summary line, then the table's columns on the left (in the table's order: name, type, score)
+ * and the results of the column picked on the right. Figures fill in while the run goes on.
+ */
+export function ResultsView({ detail, labels, table }: { detail: RunDetail; labels: Record<string, string>; table: string }) {
+  const [picked, setPicked] = useState<string | null>(null);
   const f: Figures = new Map(detail.results.map((r) => [`${r.column}\u0000${r.indicator}`, r]));
   const rows = detail.run.rowCount ?? undefined;
   const scores = detail.scores;
-  const scored = detail.definition.columns.filter((c) => scores[c.name] !== undefined);
+  const scored = [...detail.definition.columns].filter((c) => scores[c.name] !== undefined);
   const weakest = scored.sort((a, b) => scores[a.name] - scores[b.name])[0];
-  const table = scores[""];
+  const tableScore = scores[""];
   const run = detail.run;
   const ok = run.queriesDone - run.queriesFailed;
-  // weakest first, then the others as the analysis lists them
-  const order = [...detail.definition.columns].sort((a, b) => (scores[a.name] ?? 101) - (scores[b.name] ?? 101));
+  const columns = detail.definition.columns;
+  // the column picked, else the first (also when the picked one is not in this run)
+  const current = columns.find((c) => c.name === picked) ?? columns[0];
   return (
     <>
       <div className="tiles five">
         <div className="card pad tile">
           <div className="k">Table score</div>
-          <div className={`v ${scoreClass(table)}`}>{pct(table)}</div>
+          <div className={`v ${scoreClass(tableScore)}`}>{pct(tableScore)}</div>
           <div className="note">share of checked values that pass</div>
         </div>
         <div className="card pad tile">
@@ -321,17 +326,42 @@ export function ResultsView({ detail, labels }: { detail: RunDetail; labels: Rec
         <div className="card pad tile">
           <div className="k">Weakest column</div>
           <div className={`v mono ${weakest ? scoreClass(scores[weakest.name]) : ""}`} style={{ fontSize: 20 }}>
-            {weakest?.name ?? "—"}
+            {weakest ? (
+              <button className="link mono" title="Show this column" onClick={() => setPicked(weakest.name)}>
+                {weakest.name}
+              </button>
+            ) : (
+              "—"
+            )}
           </div>
           <div className="note">{weakest ? pct(scores[weakest.name]) : "no null counts run"}</div>
         </div>
       </div>
       {run.status === "FAILED" && run.message && <div className="error">{run.message}</div>}
       {run.status === "STOPPED" && <div className="warnbox">{run.message ?? "Stopped."} The figures found until then are shown.</div>}
-      <div className="cards">
-        {order.map((c) => (
-          <ColumnCard key={c.name} def={c} f={f} values={detail.values[c.name] ?? {}} rows={rows} score={scores[c.name]} labels={labels} />
-        ))}
+      <div className="split">
+        <nav className="card collist" aria-label={`Columns of ${table}`}>
+          <div className="collist-head mono" title={table}>
+            {table}
+          </div>
+          <ul>
+            {columns.map((c) => (
+              <li key={c.name}>
+                <button className={c.name === current?.name ? "sel" : ""} aria-current={c.name === current?.name ? "true" : undefined} onClick={() => setPicked(c.name)}>
+                  <span className="mono name">{c.name}</span>
+                  <span className="faint small type">
+                    {c.type}
+                    {c.kind === "TEXT" && c.size ? `(${c.size})` : ""}
+                  </span>
+                  <span className={`small sc ${scoreClass(scores[c.name])}`}>{scores[c.name] !== undefined ? pct(scores[c.name]) : "—"}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        {current && (
+          <ColumnCard key={current.name} def={current} f={f} values={detail.values[current.name] ?? {}} rows={rows} score={scores[current.name]} labels={labels} />
+        )}
       </div>
       <div className="note">
         Red: values that count against the score (nulls and blanks). The rows behind a figure (drill-down) come in Data Quality 0.3.0.
