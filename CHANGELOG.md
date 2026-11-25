@@ -3,6 +3,34 @@
 What changed in each version of Talaxia Data Quality. Versions follow semantic versioning: the middle number grows with
 new features, the last with fixes only. Each version is a Git tag (`v0.1.0`); `scripts/update.sh 0.1.0` installs it.
 
+## Unreleased
+
+Column analysis: profiling the columns of a table.
+
+- **New analysis…** (Data Stewards): a connection, a schema and a table, the columns, and their indicators in a grid,
+  columns down and indicator groups across, defaults by type. *Create*, or *Create and run*.
+- **Indicators** from the tdq-studio-se library, each with its SQL per database flavour (the generic SQL where a flavour
+  has none): simple statistics (row, null, blank, default value, distinct, unique, duplicate count), text statistics
+  (minimal, maximal and average length, with and without blanks and nulls), summary statistics (minimum, maximum, mean,
+  median, quartiles, inter-quartile range, range, sum), value frequency (top and least frequent values). An indicator a
+  flavour can't run is greyed, with the reason.
+- **The analysis** in a page with tabs: *Results*, *Source and columns*, *Indicators*, *Options* (name, folder, row
+  filter, values kept, Duplicate, Delete) and *History*. Every save is a new version; runs name the version they ran.
+  *Counts only* per column keeps frequency tables without values, for personal data.
+- **Runs** from the Data Quality server through a runner interface (DQ-only Job Engines can take over later): read-only
+  connections, a few queries at a time, query timeout, run time limit, runs at once, one run per analysis at a time,
+  **Stop**. Results fill in while the run goes on; a failed indicator keeps the database's message and the run its
+  other figures.
+- **Results**: table score, rows, queries, run time, weakest column; a card per column with tiles, text lengths, a box
+  plot, top and least frequent values, and the SQL of each figure. **Score**: the share of checked values that are not
+  null and not blank.
+- **Home** lists the project's analyses with their last run, status, run time, score and last 14 runs; the Explorer
+  shows them in their folders.
+- A connection used by analyses can't be deleted; the connections list says how many use it.
+- **Test kit** (`tools/dq-test-kit`): the sample table `customers`, 10,000 rows with planted faults, for PostgreSQL and
+  MySQL (Docker Compose, on the `talaxia` network), and `run.py`, which profiles it through the API and compares all 234
+  figures with the expected ones. Checked on PostgreSQL 16 and MySQL 8.0.
+
 ## 0.1.1 (2026-11-25)
 
 - `scripts/update.sh` refuses to run outside a checkout of Data Quality (its `docker-compose.yml` and Git origin are

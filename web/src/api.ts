@@ -106,6 +106,8 @@ export interface ConnectionView {
   testedAt?: string;
   testOk?: boolean;
   testMessage?: string;
+  /** analyses using it */
+  usedBy: number;
 }
 /** What the dialog sends; for a change, password undefined keeps the stored one and "" removes it. */
 export interface ConnectionBody {
@@ -145,6 +147,7 @@ export interface Table {
   type: string;
   remarks?: string;
 }
+export type Kind = "TEXT" | "NUMBER" | "DATE" | "OTHER";
 export interface Column {
   name: string;
   type: string;
@@ -152,6 +155,159 @@ export interface Column {
   scale: number;
   nullable: boolean;
   remarks?: string;
+  jdbcType: number;
+  /** what the column holds: picks its indicators */
+  kind: Kind;
+  /** the column's default when the database gives a plain value */
+  defaultValue?: string;
+}
+
+// ---------------------------------------------------------------------------------------------- analyses (DQ 0.2.0)
+
+export interface IndicatorDef {
+  id: string;
+  group: string;
+  label: string;
+  description: string;
+  kinds: Kind[];
+  /** false: the connection's SQL flavour can't run it (reason says why) */
+  available: boolean;
+  reason?: string;
+  /** worked out from these (inter-quartile range, range) */
+  from: string[];
+}
+export interface IndicatorGroup {
+  id: string;
+  label: string;
+  description: string;
+  indicators: IndicatorDef[];
+}
+export interface IndicatorCatalog {
+  flavour: string;
+  groups: IndicatorGroup[];
+  defaults: Record<Kind, string[]>;
+  frequencyValues: number;
+}
+export interface ColumnDef {
+  name: string;
+  type: string;
+  size?: number;
+  scale?: number;
+  nullable?: boolean;
+  kind: Kind;
+  defaultValue?: string | null;
+  countsOnly?: boolean;
+  indicators: string[];
+}
+export interface Definition {
+  columns: ColumnDef[];
+  rowFilter?: string | null;
+  frequencyValues: number;
+}
+export type ContainerKind = "schema" | "catalog" | "none";
+export interface AnalysisBody {
+  name: string;
+  folder: string;
+  connectionId: number;
+  containerKind: ContainerKind;
+  container?: string | null;
+  table: string;
+  columns: ColumnDef[];
+  rowFilter?: string | null;
+  frequencyValues?: number;
+}
+export type RunStatus = "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "STOPPED";
+export interface RunView {
+  id: number;
+  analysisId: number;
+  version: number;
+  status: RunStatus;
+  startedBy: string;
+  queuedAt: string;
+  startedAt?: string;
+  endedAt?: string;
+  millis?: number;
+  connectionName: string;
+  flavour: string;
+  product?: string;
+  rowFilter?: string;
+  rowCount?: number;
+  /** percent of checked values that pass */
+  score?: number;
+  queriesTotal: number;
+  queriesDone: number;
+  queriesFailed: number;
+  message?: string;
+  stoppedBy?: string;
+}
+export interface AnalysisRow {
+  id: number;
+  name: string;
+  folder: string;
+  connectionId: number;
+  connectionName: string;
+  connectionLabel?: string;
+  flavourLabel?: string;
+  containerKind: ContainerKind;
+  container?: string;
+  table: string;
+  columns: number;
+  version: number;
+  updatedAt: string;
+  updatedBy: string;
+  lastRun?: RunView;
+  /** the last 14 runs, oldest first */
+  recent: RunStatus[];
+}
+export interface AnalysisList {
+  analyses: AnalysisRow[];
+  runs: { total: number; succeeded: number; failed: number; running: number };
+}
+export interface AnalysisView {
+  id: number;
+  name: string;
+  folder: string;
+  connectionId: number;
+  connectionName: string;
+  connectionLabel?: string;
+  flavour?: string;
+  flavourLabel?: string;
+  containerKind: ContainerKind;
+  container?: string;
+  table: string;
+  definition: Definition;
+  version: number;
+  createdAt: string;
+  createdBy: string;
+  updatedAt: string;
+  updatedBy: string;
+  activeRun?: RunView;
+}
+export interface Result {
+  /** "" for the table (row count) */
+  column: string;
+  indicator: string;
+  value?: string | null;
+  ok: boolean;
+  error?: string;
+  sql?: string;
+  millis?: number;
+}
+export interface FrequencyValue {
+  value?: string | null;
+  isNull: boolean;
+  /** Counts only: the value is not kept */
+  hidden: boolean;
+  count: number;
+}
+export interface RunDetail {
+  run: RunView;
+  analysisName: string;
+  definition: Definition;
+  results: Result[];
+  values: Record<string, Record<string, FrequencyValue[]>>;
+  /** per column, "" for the table */
+  scores: Record<string, number>;
 }
 
 export interface UserView {
@@ -282,6 +438,19 @@ export const api = {
   columns: (p: number, id: number, kind: string, container: string, table: string) =>
     request<Column[]>("GET", `/api/projects/${p}/connections/${id}/columns?kind=${enc(kind)}&container=${enc(container)}&table=${enc(table)}`),
 
+  indicators: (flavour: string) => request<IndicatorCatalog>("GET", `/api/indicators?flavour=${enc(flavour)}`),
+  analyses: (p: number) => request<AnalysisList>("GET", `/api/projects/${p}/analyses`),
+  analysis: (p: number, id: number) => request<AnalysisView>("GET", `/api/projects/${p}/analyses/${id}`),
+  createAnalysis: (p: number, b: AnalysisBody) => request<AnalysisView>("POST", `/api/projects/${p}/analyses`, b),
+  updateAnalysis: (p: number, id: number, b: AnalysisBody) => request<AnalysisView>("PUT", `/api/projects/${p}/analyses/${id}`, b),
+  moveAnalysis: (p: number, id: number, b: { name?: string; folder?: string }) => request<AnalysisView>("POST", `/api/projects/${p}/analyses/${id}/move`, b),
+  duplicateAnalysis: (p: number, id: number) => request<AnalysisView>("POST", `/api/projects/${p}/analyses/${id}/duplicate`),
+  deleteAnalysis: (p: number, id: number) => request<void>("DELETE", `/api/projects/${p}/analyses/${id}`),
+  runAnalysis: (p: number, id: number) => request<RunView>("POST", `/api/projects/${p}/analyses/${id}/runs`),
+  runs: (p: number, id: number) => request<RunView[]>("GET", `/api/projects/${p}/analyses/${id}/runs`),
+  run: (p: number, runId: number) => request<RunDetail>("GET", `/api/projects/${p}/runs/${runId}`),
+  stopRun: (p: number, runId: number) => request<RunView>("POST", `/api/projects/${p}/runs/${runId}/stop`),
+
   users: () => request<UserView[]>("GET", "/api/admin/users"),
   createUser: (u: { username: string; displayName: string; email?: string; password: string; admin: boolean }) =>
     request<UserView>("POST", "/api/admin/users", u),
@@ -326,4 +495,30 @@ export function shortDate(iso?: string | null): string {
 
 export function fullDate(iso?: string | null): string {
   return iso ? new Date(iso).toLocaleString("en-GB") : "";
+}
+
+/** 1,234 · 12.5 · 1,234.56: grouped digits, as many decimals as the value has (at most 2 unless asked). */
+export function num(v?: string | number | null, decimals?: number): string {
+  if (v === null || v === undefined || v === "") return "—";
+  const n = typeof v === "number" ? v : Number(v);
+  if (!Number.isFinite(n)) return String(v);
+  const s = String(v);
+  const has = s.includes(".") ? s.split(".")[1].length : 0;
+  const d = decimals ?? Math.min(has, 2);
+  return n.toLocaleString("en-GB", { minimumFractionDigits: d, maximumFractionDigits: d });
+}
+
+export function pct(v?: number | null, decimals = 1): string {
+  if (v === null || v === undefined || !Number.isFinite(v)) return "—";
+  return `${v.toFixed(decimals)} %`;
+}
+
+/** 2 min 41 s · 840 ms */
+export function duration(ms?: number | null): string {
+  if (ms === null || ms === undefined) return "—";
+  if (ms < 1000) return `${ms} ms`;
+  const s = Math.round(ms / 100) / 10;
+  if (s < 60) return `${s < 10 ? s.toFixed(1) : Math.round(s)} s`;
+  const m = Math.floor(s / 60);
+  return `${m} min ${Math.round(s - m * 60)} s`;
 }

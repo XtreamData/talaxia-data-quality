@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ROLE_LABEL, type Me, type MyProject } from "./api";
+import { api, ROLE_LABEL, type AnalysisRow, type Me, type MyProject } from "./api";
+import { AnalysisPage } from "./analyses/AnalysisPage";
+import { NewAnalysisDialog } from "./analyses/NewAnalysisDialog";
 import { AboutDialog } from "./AboutDialog";
 import { AdminPages } from "./admin/AdminPages";
 import { ConnectionPage } from "./ConnectionPage";
 import { ConnectionsPage } from "./ConnectionsPage";
-import { DbIcon, HomeIcon, Logo } from "./icons";
+import { ChartIcon, DbIcon, FolderIcon, HomeIcon, Logo } from "./icons";
 import { PasswordDialog } from "./PasswordDialog";
 import { ProjectHome } from "./ProjectHome";
 import { go, href, lastProject, rememberProject, useRoute } from "./route";
@@ -17,6 +19,8 @@ export function Shell({ me, onMeChanged, onSignedOut }: { me: Me; onMeChanged: (
   const [menu, setMenu] = useState(false);
   const [dialog, setDialog] = useState<"password" | "about" | null>(null);
   const [connectionCount, setConnectionCount] = useState<number | null>(null);
+  const [analyses, setAnalyses] = useState<AnalysisRow[] | null>(null);
+  const [newAnalysis, setNewAnalysis] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   const loadProjects = useCallback(() => {
@@ -61,6 +65,20 @@ export function Shell({ me, onMeChanged, onSignedOut }: { me: Me; onMeChanged: (
     if (project && steward) api.connections(project.id).then((c) => setConnectionCount(c.length)).catch(() => undefined);
   }, [project, steward, route]);
 
+  const loadAnalyses = useCallback(() => {
+    if (!project) return;
+    api.analyses(project.id).then((l) => setAnalyses(l.analyses)).catch(() => setAnalyses([]));
+  }, [project]);
+  useEffect(() => {
+    setAnalyses(null);
+    loadAnalyses();
+  }, [loadAnalyses]);
+  useEffect(() => {
+    window.addEventListener("dq-analyses-changed", loadAnalyses);
+    return () => window.removeEventListener("dq-analyses-changed", loadAnalyses);
+  }, [loadAnalyses]);
+  const folders = folderList(analyses ?? []);
+
   const signOut = async () => {
     try {
       await api.logout();
@@ -95,7 +113,9 @@ export function Shell({ me, onMeChanged, onSignedOut }: { me: Me; onMeChanged: (
       </div>
     );
   } else if (route.page === "home") {
-    page = <ProjectHome project={project} />;
+    page = <ProjectHome project={project} onNewAnalysis={() => setNewAnalysis(true)} />;
+  } else if (route.page === "analysis") {
+    page = <AnalysisPage project={project} analysisId={route.analysis} tab={route.tab} runId={route.run} folders={folders} />;
   } else if (route.page === "connections") {
     page = <ConnectionsPage project={project} onChanged={(n) => setConnectionCount(n)} />;
   } else {
@@ -180,6 +200,11 @@ export function Shell({ me, onMeChanged, onSignedOut }: { me: Me; onMeChanged: (
               <>
                 <div className="pane-head">
                   <span>Explorer</span>
+                  {steward && (
+                    <button className="btn small" onClick={() => setNewAnalysis(true)}>
+                      New analysis…
+                    </button>
+                  )}
                 </div>
                 <nav>
                   <ul className="tree">
@@ -201,6 +226,14 @@ export function Shell({ me, onMeChanged, onSignedOut }: { me: Me; onMeChanged: (
                         </a>
                       </li>
                     )}
+                    <li>
+                      <a href={href({ page: "home", project: project.id })} className="">
+                        <FolderIcon />
+                        Analyses
+                        {analyses && <span className="count">{analyses.length}</span>}
+                      </a>
+                    </li>
+                    {analyses && <Tree rows={analyses} project={project.id} current={route.page === "analysis" ? route.analysis : null} />}
                   </ul>
                 </nav>
               </>
@@ -209,8 +242,75 @@ export function Shell({ me, onMeChanged, onSignedOut }: { me: Me; onMeChanged: (
         )}
         <main className="main">{page}</main>
       </div>
+      {newAnalysis && project && (
+        <NewAnalysisDialog
+          project={project.id}
+          folders={folders}
+          folder={route.page === "analysis" ? analyses?.find((a) => a.id === route.analysis)?.folder : undefined}
+          onClose={() => setNewAnalysis(false)}
+          onCreated={(a) => {
+            setNewAnalysis(false);
+            loadAnalyses();
+            go({ page: "analysis", project: project.id, analysis: a.id, tab: "results" });
+          }}
+        />
+      )}
       {dialog === "password" && <PasswordDialog onClose={() => setDialog(null)} />}
       {dialog === "about" && <AboutDialog onClose={() => setDialog(null)} />}
     </div>
+  );
+}
+
+/** Every folder the project's analyses are in, with the folders above them. */
+function folderList(rows: AnalysisRow[]): string[] {
+  const out = new Set<string>();
+  for (const r of rows) {
+    const parts = r.folder ? r.folder.split("/") : [];
+    for (let k = 1; k <= parts.length; k++) out.add(parts.slice(0, k).join("/"));
+  }
+  return [...out].sort((a, b) => a.localeCompare(b));
+}
+
+/** The analyses under the Analyses folder: subfolders first, then the analyses, by name. */
+function Tree({ rows, project, current }: { rows: AnalysisRow[]; project: number; current: number | null }) {
+  const items: { key: string; depth: number; folder?: string; row?: AnalysisRow }[] = [];
+  const walk = (path: string, depth: number) => {
+    const prefix = path ? path + "/" : "";
+    const sub = new Set<string>();
+    for (const r of rows) {
+      if (r.folder !== path && r.folder.startsWith(prefix)) sub.add(r.folder.slice(prefix.length).split("/")[0]);
+    }
+    for (const f of [...sub].sort((a, b) => a.localeCompare(b))) {
+      items.push({ key: `f:${prefix}${f}`, depth, folder: f });
+      walk(prefix + f, depth + 1);
+    }
+    for (const r of rows.filter((x) => x.folder === path).sort((a, b) => a.name.localeCompare(b.name))) items.push({ key: `a:${r.id}`, depth, row: r });
+  };
+  walk("", 1);
+  return (
+    <>
+      {items.map((i) =>
+        i.row ? (
+          <li key={i.key}>
+            <a
+              href={href({ page: "analysis", project, analysis: i.row.id, tab: "results" })}
+              className={current === i.row.id ? "sel" : ""}
+              style={{ paddingLeft: 8 + i.depth * 16 }}
+              title={`${i.row.connectionName} · ${i.row.table}`}
+            >
+              <ChartIcon />
+              <span className="ellipsis">{i.row.name}</span>
+            </a>
+          </li>
+        ) : (
+          <li key={i.key}>
+            <span className="tree-folder" style={{ paddingLeft: 8 + i.depth * 16 }}>
+              <FolderIcon />
+              {i.folder}
+            </span>
+          </li>
+        ),
+      )}
+    </>
   );
 }

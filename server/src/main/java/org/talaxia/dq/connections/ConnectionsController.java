@@ -44,12 +44,16 @@ public class ConnectionsController {
     public record View(long id, String name, Connections.Form form, String databaseType, String host, Integer port, String database,
             String schema, String url, String driver, String driverClass, String flavour, String flavourLabel, boolean regex, String username,
             boolean hasPassword, String label, String createdAt, String createdBy, String updatedAt, String updatedBy, String testedAt,
-            Boolean testOk, String testMessage) {
+            Boolean testOk, String testMessage, long usedBy) {
         static View of(Connections.Stored s) {
+            return of(s, 0);
+        }
+
+        static View of(Connections.Stored s, long usedBy) {
             Catalog.Flavour f = Catalog.flavour(s.flavour()).orElse(new Catalog.Flavour(s.flavour(), s.flavour(), false));
             return new View(s.id(), s.name(), s.form(), s.databaseType(), s.host(), s.port(), s.database(), s.schema(), s.url(), s.driver(),
                     s.driverClass(), s.flavour(), f.label(), f.regex(), s.username(), s.passwordEnc() != null, s.label(), s.createdAt(), s.createdBy(),
-                    s.updatedAt(), s.updatedBy(), s.testedAt(), s.testOk(), s.testMessage());
+                    s.updatedAt(), s.updatedBy(), s.testedAt(), s.testOk(), s.testMessage(), usedBy);
         }
     }
 
@@ -67,8 +71,11 @@ public class ConnectionsController {
     private final Secrets secrets;
     private final Jdbc jdbc;
     private final Audit audit;
+    private final org.talaxia.dq.analyses.Analyses analyses;
 
-    public ConnectionsController(ProjectAccess access, Connections connections, Secrets secrets, Jdbc jdbc, Audit audit) {
+    public ConnectionsController(ProjectAccess access, Connections connections, Secrets secrets, Jdbc jdbc, Audit audit,
+            org.talaxia.dq.analyses.Analyses analyses) {
+        this.analyses = analyses;
         this.access = access;
         this.connections = connections;
         this.secrets = secrets;
@@ -79,13 +86,13 @@ public class ConnectionsController {
     @GetMapping
     public List<View> list(@PathVariable long projectId, Principal principal) {
         access.steward(projectId, principal);
-        return connections.of(projectId).stream().map(View::of).toList();
+        return connections.of(projectId).stream().map(c -> View.of(c, analyses.usingConnection(c.id()))).toList();
     }
 
     @GetMapping("/{id}")
     public View one(@PathVariable long projectId, @PathVariable long id, Principal principal) {
         access.steward(projectId, principal);
-        return View.of(stored(projectId, id));
+        return View.of(stored(projectId, id), analyses.usingConnection(id));
     }
 
     @PostMapping
@@ -116,6 +123,11 @@ public class ConnectionsController {
     public void delete(@PathVariable long projectId, @PathVariable long id, Principal principal) {
         access.steward(projectId, principal);
         Connections.Stored s = stored(projectId, id);
+        long using = analyses.usingConnection(id);
+        if (using > 0) {
+            throw new IllegalStateException(using + " analys" + (using == 1 ? "is uses" : "es use") + " this connection: delete them or move them to "
+                    + "another connection first.");
+        }
         connections.delete(projectId, id);
         audit.record("connections.deleted", target(s), describe(s));
     }
