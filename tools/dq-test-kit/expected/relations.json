@@ -1,0 +1,319 @@
+{
+ "redundancy": {
+  "rowCount": 30000,
+  "red:bRows": 10000,
+  "red:ab:rows": 30000,
+  "red:ab:found": 29830,
+  "red:ab:notFound": 150,
+  "red:ab:nullKey": 20,
+  "red:ba:rows": 10000,
+  "red:ba:found": 9600,
+  "red:ba:notFound": 400,
+  "red:ba:nullKey": 0
+ },
+ "frequencyValues": 20,
+ "dependency": {
+  "postal_code → city": {
+   "fd:skipped": 866,
+   "fd:determinants": 8828,
+   "fd:pairs": 8868,
+   "fd:strength": "99.54894",
+   "fd:conflicts": 40,
+   "fd:conflictRows": 81,
+   "fd:largest": [
+    [
+     "44371",
+     3
+    ],
+    [
+     "31217",
+     2
+    ],
+    [
+     "28203",
+     2
+    ],
+    [
+     "807 61",
+     2
+    ],
+    [
+     "766 73",
+     2
+    ],
+    [
+     "51981",
+     2
+    ],
+    [
+     "15470",
+     2
+    ],
+    [
+     "45864",
+     2
+    ],
+    [
+     "46600",
+     2
+    ],
+    [
+     "669 95",
+     2
+    ],
+    [
+     "71552",
+     2
+    ],
+    [
+     "319 88",
+     2
+    ],
+    [
+     "33308",
+     2
+    ],
+    [
+     "77227",
+     2
+    ],
+    [
+     "777 17",
+     2
+    ],
+    [
+     "2223",
+     2
+    ],
+    [
+     "325 78",
+     2
+    ],
+    [
+     "11658",
+     2
+    ],
+    [
+     "384 10",
+     2
+    ],
+    [
+     "73912",
+     2
+    ]
+   ],
+   "splits": {
+    "44371": [
+     [
+      "Helsinki",
+      2
+     ],
+     [
+      "HELSINKI",
+      1
+     ]
+    ],
+    "31217": [
+     [
+      "LONDON",
+      1
+     ],
+     [
+      "London",
+      1
+     ]
+    ],
+    "28203": [
+     [
+      "Oslo",
+      1
+     ],
+     [
+      "Oslo ",
+      1
+     ]
+    ],
+    "807 61": [
+     [
+      "Uppsala",
+      1
+     ],
+     [
+      "Uppsala ",
+      1
+     ]
+    ],
+    "766 73": [
+     [
+      "Malmö",
+      1
+     ],
+     [
+      "Paris",
+      1
+     ]
+    ],
+    "51981": [
+     [
+      "Helsinki",
+      1
+     ],
+     [
+      "Helsinki ",
+      1
+     ]
+    ],
+    "15470": [
+     [
+      "Aalborg",
+      1
+     ],
+     [
+      "Amsterdam",
+      1
+     ]
+    ],
+    "45864": [
+     [
+      "MÜNCHEN",
+      1
+     ],
+     [
+      "München",
+      1
+     ]
+    ],
+    "46600": [
+     [
+      "OSLO",
+      1
+     ],
+     [
+      "Oslo",
+      1
+     ]
+    ],
+    "669 95": [
+     [
+      "Göteborg",
+      1
+     ],
+     [
+      "Göteborg ",
+      1
+     ]
+    ],
+    "71552": [
+     [
+      "Odense",
+      1
+     ],
+     [
+      "Odense ",
+      1
+     ]
+    ],
+    "319 88": [
+     [
+      "VÄSTERÅS",
+      1
+     ],
+     [
+      "Västerås",
+      1
+     ]
+    ],
+    "33308": [
+     [
+      "TURKU",
+      1
+     ],
+     [
+      "Turku",
+      1
+     ]
+    ],
+    "77227": [
+     [
+      "AALBORG",
+      1
+     ],
+     [
+      "Aalborg",
+      1
+     ]
+    ],
+    "777 17": [
+     [
+      "Uppsala",
+      1
+     ],
+     [
+      "Uppsala ",
+      1
+     ]
+    ],
+    "2223": [
+     [
+      "Stavanger",
+      1
+     ],
+     [
+      "Stavanger ",
+      1
+     ]
+    ],
+    "325 78": [
+     [
+      "Malmö",
+      1
+     ],
+     [
+      "Malmö ",
+      1
+     ]
+    ],
+    "11658": [
+     [
+      "Amsterdam",
+      1
+     ],
+     [
+      "Oslo",
+      1
+     ]
+    ],
+    "384 10": [
+     [
+      "MALMÖ",
+      1
+     ],
+     [
+      "Malmö",
+      1
+     ]
+    ],
+    "73912": [
+     [
+      "KØBENHAVN",
+      1
+     ],
+     [
+      "København",
+      1
+     ]
+    ]
+   }
+  },
+  "customer_id → email": {
+   "fd:skipped": 212,
+   "fd:determinants": 9788,
+   "fd:pairs": 9788,
+   "fd:strength": "100",
+   "fd:conflicts": 0,
+   "fd:conflictRows": 0,
+   "fd:largest": [],
+   "splits": {}
+  }
+ }
+}

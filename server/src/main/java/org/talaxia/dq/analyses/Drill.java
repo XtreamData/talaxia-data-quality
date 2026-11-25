@@ -53,6 +53,8 @@ public class Drill {
     }
 
     public Rows rows(Analyses.Analysis a, Analyses.Definition d, Request r) {
+        if (d.redundancy() != null) return redundancy(a, d, r);
+        if (d.dependency() != null) return dependency(a, d, r);
         Analyses.ColumnDef col = d.columns().stream().filter(c -> c.name().equals(r.column())).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("The analysis has no column " + r.column() + "."));
         Connections.Stored s = connections.find(a.projectId(), a.connectionId()).orElseThrow(() -> new IllegalStateException("The connection is gone."));
@@ -148,6 +150,141 @@ public class Drill {
         } catch (SQLException e) {
             throw new Jdbc.SourceError(Jdbc.sqlMessage(e));
         }
+    }
+
+    private Jdbc.Target target(long projectId, long connectionId) {
+        Connections.Stored s = connections.find(projectId, connectionId).orElseThrow(() -> new IllegalStateException("The connection is gone."));
+        return new Jdbc.Target(s.url(), s.driver(), s.driverClass(), s.username(), secrets.decrypt(s.passwordEnc()), s.schema());
+    }
+
+    private String flavour(long projectId, long connectionId) {
+        return connections.find(projectId, connectionId).map(Connections.Stored::flavour).orElse("SQL");
+    }
+
+    /**
+     * A redundancy analysis: column ab (A in B) or ba; kind notFound (the rows of X whose key Y doesn't have) or nullKey
+     * (the rows of X with a null in the key).
+     */
+    private Rows redundancy(Analyses.Analysis a, Analyses.Definition d, Request r) {
+        Analyses.Redundancy red = d.redundancy();
+        boolean ba = "ba".equals(r.column());
+        if (!ba && !"ab".equals(r.column())) throw new IllegalArgumentException("column: ab (A in B) or ba (B in A).");
+        if (!"notFound".equals(r.kind()) && !"nullKey".equals(r.kind())) throw new IllegalArgumentException("kind: notFound or nullKey.");
+        boolean across = red.connectionId() != a.connectionId();
+        Jdbc.Target ta = target(a.projectId(), a.connectionId());
+        Runner.Job job = new Runner.Job(0, ta, flavour(a.projectId(), a.connectionId()), a.containerKind(), a.container(), a.table(), d, 1,
+                Math.max(1, settings.number("queryTimeoutMinutes")) * 60, Map.of(), across ? target(a.projectId(), red.connectionId()) : null,
+                across ? flavour(a.projectId(), red.connectionId()) : null);
+        List<Connection> open = new ArrayList<>();
+        try {
+            Connection c = jdbc.open(ta);
+            open.add(c);
+            DatabaseMetaData md = c.getMetaData();
+            LocalRunner.Sql sql = new LocalRunner.Sql(job, quote(md), LocalRunner.version(md));
+            Relations.Side[] sides = Relations.sides(job, c, sql, jdbc, open);
+            Relations.Side x = ba ? sides[1] : sides[0];
+            Relations.Side y = ba ? sides[0] : sides[1];
+            if ("nullKey".equals(r.kind())) return select(x.c(), job, "SELECT * FROM " + x.table() + " x WHERE " + x.anyNull("x"), List.of(), null);
+            if (!across) return select(x.c(), job, "SELECT * FROM " + x.table() + " x WHERE " + Relations.notFound(x, y), List.of(), null);
+            Runner.Stop stop = new Runner.Stop();
+            Relations.Keys kx = Relations.keys(x, job, stop);
+            Relations.Keys ky = Relations.keys(y, job, stop);
+            List<Object[]> missing = new ArrayList<>();
+            long more = 0;
+            for (Map.Entry<String, Object[]> e : kx.raw().entrySet()) {
+                if (ky.counts().containsKey(e.getKey())) continue;
+                if (missing.size() < ROWS) missing.add(e.getValue());
+                else more++;
+            }
+            if (missing.isEmpty()) return new Rows(kx.sql(), List.of(), List.of(), false, "Every key of table " + x.name() + " is in table " + y.name() + ".");
+            List<String> or = new ArrayList<>();
+            List<Object> params = new ArrayList<>();
+            for (Object[] key : missing) {
+                List<String> and = new ArrayList<>();
+                for (int k = 0; k < key.length; k++) {
+                    and.add(x.q(x.keys().get(k)) + " = ?");
+                    params.add(key[k]);
+                }
+                or.add("(" + String.join(" AND ", and) + ")");
+            }
+            String text = "SELECT * FROM " + x.table() + " WHERE " + String.join(" OR ", or);
+            Rows rows = select(x.c(), job, text, params, more > 0 ? "The first " + ROWS + " keys of table " + x.name() + " that table " + y.name()
+                    + " doesn't have, and their rows." : null);
+            return new Rows("-- keys compared in Data Quality (" + kx.sql() + "; " + ky.sql() + ")\n" + text, rows.columns(), rows.rows(),
+                    rows.more() || more > 0, rows.note());
+        } catch (SQLException e) {
+            throw new Jdbc.SourceError(Jdbc.sqlMessage(e));
+        } finally {
+            for (Connection c : open) {
+                try {
+                    c.close();
+                } catch (SQLException e) {
+                    // closed already
+                }
+            }
+        }
+    }
+
+    /**
+     * A functional dependency analysis: column is the dependency ("A → B"); kind conflict: the rows of one determinant value
+     * (value, or isNull), or of every conflict when neither is given.
+     */
+    private Rows dependency(Analyses.Analysis a, Analyses.Definition d, Request r) {
+        if (!"conflict".equals(r.kind())) throw new IllegalArgumentException("kind: conflict.");
+        Analyses.Pair p = d.dependency().pairs().stream().filter(x -> x.key().equals(r.column())).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("The analysis has no dependency " + r.column() + "."));
+        Jdbc.Target ta = target(a.projectId(), a.connectionId());
+        Runner.Job job = new Runner.Job(0, ta, flavour(a.projectId(), a.connectionId()), a.containerKind(), a.container(), a.table(), d, 1,
+                Math.max(1, settings.number("queryTimeoutMinutes")) * 60, Map.of());
+        try (Connection c = jdbc.open(ta)) {
+            DatabaseMetaData md = c.getMetaData();
+            LocalRunner.Sql sql = new LocalRunner.Sql(job, quote(md), LocalRunner.version(md));
+            Relations.DependencySql q = new Relations.DependencySql(sql, p, d.dependency().nulls());
+            String condition;
+            List<Object> params = new ArrayList<>();
+            if (Boolean.TRUE.equals(r.isNull())) {
+                condition = q.determinant + " IS NULL";
+            } else if (r.value() != null) {
+                // a literal, as for frequency table values: the database reads it as the column's type
+                condition = q.determinant + " = '" + r.value().replace("'", "''") + "'";
+            } else {
+                condition = q.determinant + " IN (" + q.conflicting() + ")";
+            }
+            String text = "SELECT *" + q.from(condition) + " ORDER BY " + q.determinant + ", " + q.dependent;
+            return select(c, job, text, params, null);
+        } catch (SQLException e) {
+            throw new Jdbc.SourceError(Jdbc.sqlMessage(e));
+        }
+    }
+
+    /** The first rows of a query (with its parameters, as text). */
+    private static Rows select(Connection c, Runner.Job job, String text, List<Object> params, String note) throws SQLException {
+        List<List<String>> rows = new ArrayList<>();
+        List<String> names = new ArrayList<>();
+        boolean more = false;
+        try (java.sql.PreparedStatement st = c.prepareStatement(text)) {
+            try {
+                st.setQueryTimeout(job.queryTimeoutSeconds());
+            } catch (SQLException e) {
+                // the driver has no query timeout
+            }
+            st.setMaxRows(ROWS + 1);
+            for (int k = 0; k < params.size(); k++) st.setObject(k + 1, params.get(k));
+            try (ResultSet rs = st.executeQuery()) {
+                ResultSetMetaData m = rs.getMetaData();
+                for (int k = 1; k <= m.getColumnCount(); k++) names.add(m.getColumnLabel(k));
+                while (rs.next()) {
+                    if (rows.size() == ROWS) {
+                        more = true;
+                        break;
+                    }
+                    List<String> row = new ArrayList<>(names.size());
+                    for (int k = 1; k <= names.size(); k++) row.add(LocalRunner.value(rs.getObject(k), null));
+                    rows.add(row);
+                }
+            }
+        }
+        return new Rows(text, names, rows, more, note);
     }
 
     private static String quote(DatabaseMetaData md) {

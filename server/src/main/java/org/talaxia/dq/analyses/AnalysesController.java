@@ -55,12 +55,12 @@ public class AnalysesController {
     }
 
     /** A line of the analyses list; recent: the statuses of the last 14 runs, oldest first. */
-    public record Row(long id, String name, String folder, long connectionId, String connectionName, String connectionLabel, String flavourLabel,
+    public record Row(long id, String name, String folder, String kind, long connectionId, String connectionName, String connectionLabel, String flavourLabel,
             String containerKind, String container, String table, int columns, int version, String updatedAt, String updatedBy, RunView lastRun,
             List<Runs.Status> recent) {
     }
 
-    public record View(long id, String name, String folder, long connectionId, String connectionName, String connectionLabel, String flavour,
+    public record View(long id, String name, String folder, String kind, long connectionId, String connectionName, String connectionLabel, String flavour,
             String flavourLabel, String containerKind, String container, String table, Analyses.Definition definition, int version, String createdAt,
             String createdBy, String updatedAt, String updatedBy, RunView activeRun) {
     }
@@ -134,8 +134,8 @@ public class AnalysesController {
             List<Runs.Run> rs = recent.getOrDefault(a.id(), List.of());
             List<Runs.Status> statuses = new ArrayList<>(rs.stream().map(Runs.Run::status).toList());
             java.util.Collections.reverse(statuses);
-            return new Row(a.id(), a.name(), a.folder(), a.connectionId(), c == null ? "?" : c.name(), c == null ? null : c.label(),
-                    c == null ? null : flavourLabel(c.flavour()), a.containerKind(), a.container(), a.table(), a.definition().columns().size(), a.version(),
+            return new Row(a.id(), a.name(), a.folder(), a.kind(), a.connectionId(), c == null ? "?" : c.name(), c == null ? null : c.label(),
+                    c == null ? null : flavourLabel(c.flavour()), a.containerKind(), a.container(), a.table(), size(a.definition()), a.version(),
                     a.updatedAt(), a.updatedBy(), rs.isEmpty() ? null : RunView.of(rs.get(0)), statuses);
         }).toList();
         Map<String, Object> out = new LinkedHashMap<>();
@@ -190,8 +190,9 @@ public class AnalysesController {
     public View duplicate(@PathVariable long projectId, @PathVariable long id, Principal principal) {
         access.steward(projectId, principal);
         Analyses.Analysis from = analysis(projectId, id);
-        Analyses.Body b = new Analyses.Body(analyses.freeName(projectId, from.name()), from.folder(), from.connectionId(), from.containerKind(),
-                from.container(), from.table(), from.definition().columns(), from.definition().rowFilter(), from.definition().frequencyValues());
+        Analyses.Body b = new Analyses.Body(analyses.freeName(projectId, from.name()), from.folder(), from.kind(), from.connectionId(),
+                from.containerKind(), from.container(), from.table(), from.definition().columns(), from.definition().rowFilter(),
+                from.definition().frequencyValues(), from.definition().redundancy(), from.definition().dependency());
         Analyses.Analysis a = analyses.create(projectId, b, from.definition(), principal.getName());
         Map<String, Object> d = describe(a);
         d.put("copyOf", from.name());
@@ -236,7 +237,7 @@ public class AnalysesController {
         Analyses.Analysis a = analysis(projectId, r.analysisId());
         Analyses.Definition d = analyses.version(a.id(), r.version()).orElse(a.definition());
         List<Runs.Result> results = runs.results(runId);
-        return new RunDetail(RunView.of(r), a.name(), d, results, runs.values(runId), RunService.scores(r.rowCount(), results));
+        return new RunDetail(RunView.of(r), a.name(), d, results, runs.values(runId), RunService.scores(d, r.rowCount(), results));
     }
 
     @PostMapping("/api/projects/{projectId}/runs/{runId}/stop")
@@ -281,6 +282,14 @@ public class AnalysesController {
         if (!"none".equals(kind) && container == null) throw new IllegalArgumentException("Choose a schema.");
         String table = Analyses.trim(b.table());
         if (table == null) throw new IllegalArgumentException("Choose a table.");
+        if (!Analyses.KINDS.contains(b.kindValue())) {
+            throw new IllegalArgumentException("match".equals(b.kindValue()) || "correlation".equals(b.kindValue())
+                    ? "Match and correlation analyses come in a later release." : "kind: column, redundancy or dependency.");
+        }
+        if (b.redundancy() != null && b.redundancy().connectionId() != null) {
+            connections.find(projectId, b.redundancy().connectionId())
+                    .orElseThrow(() -> new IllegalArgumentException("The project has no such connection for table B."));
+        }
         if (b.columns() != null) {
             for (Analyses.ColumnDef c : b.columns()) {
                 for (String ref : c.patternRefs()) {
@@ -288,13 +297,13 @@ public class AnalysesController {
                 }
             }
         }
-        return new Analyses.Body(name, folder, b.connectionId(), kind, "none".equals(kind) ? null : container, table, b.columns(), b.rowFilter(),
-                b.frequencyValues());
+        return new Analyses.Body(name, folder, b.kindValue(), b.connectionId(), kind, "none".equals(kind) ? null : container, table, b.columns(),
+                b.rowFilter(), b.frequencyValues(), b.redundancy(), b.dependency());
     }
 
     private View view(Analyses.Analysis a) {
         Connections.Stored c = connections.find(a.projectId(), a.connectionId()).orElse(null);
-        return new View(a.id(), a.name(), a.folder(), a.connectionId(), c == null ? "?" : c.name(), c == null ? null : c.label(),
+        return new View(a.id(), a.name(), a.folder(), a.kind(), a.connectionId(), c == null ? "?" : c.name(), c == null ? null : c.label(),
                 c == null ? null : c.flavour(), c == null ? null : flavourLabel(c.flavour()), a.containerKind(), a.container(), a.table(), a.definition(),
                 a.version(), a.createdAt(), a.createdBy(), a.updatedAt(), a.updatedBy(), runs.active(a.id()).map(RunView::of).orElse(null));
     }
@@ -315,10 +324,20 @@ public class AnalysesController {
         return Audit.Target.of("analysis", a.id(), a.name()).inProject(a.projectId());
     }
 
+    /** What the list counts: columns, key columns or dependencies. */
+    private static int size(Analyses.Definition d) {
+        if (d.redundancy() != null) return d.redundancy().columnsA().size();
+        if (d.dependency() != null) return d.dependency().pairs().size();
+        return d.columns().size();
+    }
+
     private static Map<String, Object> describe(Analyses.Analysis a) {
         Map<String, Object> d = new LinkedHashMap<>();
+        d.put("kind", a.kind());
         d.put("table", (a.container() == null ? "" : a.container() + ".") + a.table());
-        d.put("columns", a.definition().columns().size());
+        Analyses.Redundancy r = a.definition().redundancy();
+        if (r != null) d.put("tableB", (r.container() == null ? "" : r.container() + ".") + r.table());
+        d.put(a.definition().dependency() != null ? "dependencies" : "columns", size(a.definition()));
         d.put("version", a.version());
         if (!a.folder().isEmpty()) d.put("folder", a.folder());
         return d;

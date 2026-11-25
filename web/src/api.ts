@@ -225,7 +225,7 @@ export interface PatternBody {
   expressions: Record<string, string>;
   copiedFrom?: string;
 }
-export type DrillKind = "null" | "blank" | "default" | "duplicate" | "unique" | "value" | "nomatch";
+export type DrillKind = "null" | "blank" | "default" | "duplicate" | "unique" | "value" | "nomatch" | "notFound" | "nullKey" | "conflict";
 export interface DrillRequest {
   column: string;
   kind: DrillKind;
@@ -255,15 +255,43 @@ export interface ColumnDef {
   /** pattern references (sys:… or p:…), checked on the column */
   patterns?: string[];
 }
+export type AnalysisKind = "column" | "redundancy" | "dependency" | "match" | "correlation";
+export type Directions = "AB" | "BA" | "BOTH";
+/** Table A is the analysis's table; table B may be on another connection; key columns paired in order. */
+export interface Redundancy {
+  connectionId: number;
+  containerKind: ContainerKind;
+  container?: string | null;
+  table: string;
+  columnsA: string[];
+  columnsB: string[];
+  directions: Directions;
+}
+export interface Pair {
+  determinant: string;
+  dependent: string;
+}
+export interface Dependency {
+  pairs: Pair[];
+  /** a null is a value; else rows with a null are skipped */
+  includeNulls?: boolean;
+}
+/** How results name a dependency. */
+export const pairKey = (p: Pair) => `${p.determinant} \u2192 ${p.dependent}`;
 export interface Definition {
   columns: ColumnDef[];
   rowFilter?: string | null;
   frequencyValues: number;
+  redundancy?: Redundancy | null;
+  dependency?: Dependency | null;
 }
 export type ContainerKind = "schema" | "catalog" | "none";
 export interface AnalysisBody {
   name: string;
   folder: string;
+  kind?: AnalysisKind;
+  redundancy?: Redundancy;
+  dependency?: Dependency;
   connectionId: number;
   containerKind: ContainerKind;
   container?: string | null;
@@ -300,6 +328,7 @@ export interface AnalysisRow {
   id: number;
   name: string;
   folder: string;
+  kind: AnalysisKind;
   connectionId: number;
   connectionName: string;
   connectionLabel?: string;
@@ -323,6 +352,7 @@ export interface AnalysisView {
   id: number;
   name: string;
   folder: string;
+  kind: AnalysisKind;
   connectionId: number;
   connectionName: string;
   connectionLabel?: string;

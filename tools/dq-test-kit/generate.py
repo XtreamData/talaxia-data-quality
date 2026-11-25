@@ -216,6 +216,137 @@ def make_rows():
     return rows
 
 
+# ------------------------------------------------------------------------------------------- 0.4.0: dependency, orders
+
+CONFLICTS = 40
+ORDERS = 30_000
+ORPHANS, NULL_CUSTOMER, WITHOUT_ORDERS = 150, 20, 400
+
+
+def plant_dependency(rows):
+    """postal_code decides city: each postal code keeps the city of its first row, then 40 postal codes (with two rows
+    or more) get a second city on one row: a variant spelling (upper case, a trailing space) or another city."""
+    r = random.Random(SEED + 1)
+    first = {}
+    for row in rows:
+        p, c = row["postal_code"], row["city"]
+        if p is None or c is None:
+            continue
+        if p in first:
+            row["city"] = first[p]
+        else:
+            first[p] = c
+    shared = sorted(p for p in first if sum(1 for row in rows if row["postal_code"] == p and row["city"] is not None) >= 2)
+    by_postal = {}
+    for row in rows:
+        if row["postal_code"] in first and row["city"] is not None:
+            by_postal.setdefault(row["postal_code"], []).append(row)
+    shared = sorted(p for p, rs in by_postal.items() if len(rs) >= 2)
+    others = sorted({c for cs in CITIES.values() for c in cs})
+    for k, p in enumerate(r.sample(shared, CONFLICTS)):
+        row = by_postal[p][-1]
+        city = row["city"]
+        variant = [city.upper(), city + " ", r.choice([c for c in others if c != city])][k % 3]
+        row["city"] = variant
+
+
+def make_orders():
+    """30,000 orders: every customer but 400 has at least one; 150 orders name a customer that doesn't exist (10001 and
+    up), 20 have no customer."""
+    r = random.Random(SEED + 2)
+    customers = list(range(1, N + 1))
+    without = set(r.sample(customers, WITHOUT_ORDERS))
+    buyers = [c for c in customers if c not in without]
+    ids = buyers + [r.choice(buyers) for _ in range(ORDERS - len(buyers) - ORPHANS - NULL_CUSTOMER)]
+    ids += [r.randint(N + 1, N + 500) for _ in range(ORPHANS)] + [None] * NULL_CUSTOMER
+    r.shuffle(ids)
+    out = []
+    for k, c in enumerate(ids):
+        day = dt.date(2024, 1, 1) + dt.timedelta(days=r.randint(0, 1035))
+        status = r.choices(["paid", "shipped", "cancelled", "returned"], [22, 60, 11, 7])[0]
+        out.append(dict(order_id=100_001 + k, customer_id=c, order_date=day, status=status, amount=money(r.uniform(5, 900))))
+    return out
+
+
+ORDER_COLUMNS = [
+    ("order_id", "INTEGER NOT NULL PRIMARY KEY", "INT NOT NULL PRIMARY KEY"),
+    ("customer_id", "INTEGER", "INT"),
+    ("order_date", "DATE NOT NULL", "DATE NOT NULL"),
+    ("status", "VARCHAR(12) NOT NULL", "VARCHAR(12) NOT NULL"),
+    ("amount", "NUMERIC(10,2) NOT NULL", "DECIMAL(10,2) NOT NULL"),
+]
+
+
+def write_orders(orders):
+    names = ", ".join(c[0] for c in ORDER_COLUMNS)
+    body = "".join(
+        f"INSERT INTO orders ({names}) VALUES\n" + ",\n".join("(" + ", ".join(sql_value(o[c[0]]) for c in ORDER_COLUMNS) + ")" for o in orders[i:i + 1000]) + ";\n"
+        for i in range(0, len(orders), 1000))
+    head = f"""-- Talaxia Data Quality test kit: the sample table `orders`, {ORDERS:,} rows, for redundancy analyses (DQ 0.4.0).
+-- Made by tools/dq-test-kit/generate.py (seed {SEED}); do not edit, run the script again.
+-- Planted: {ORPHANS} orders whose customer doesn't exist (no foreign key), {NULL_CUSTOMER} orders without a customer,
+-- {WITHOUT_ORDERS} customers without an order.
+"""
+    pg = head + "\nCREATE TABLE orders (\n" + ",\n".join(f"    {c[0]} {c[1]}" for c in ORDER_COLUMNS) + "\n);\n\n" + body + """
+GRANT SELECT ON orders TO dq_reader;
+ANALYZE orders;
+"""
+    my = head + "SET NAMES utf8mb4;\nCREATE TABLE orders (\n" + ",\n".join(f"    {c[0]} {c[2]}" for c in ORDER_COLUMNS) \
+        + "\n) DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_bin;\n\n" + body + """
+GRANT SELECT ON orders TO 'dq_reader'@'%';
+ANALYZE TABLE orders;
+"""
+    (HERE / "sql/postgres/02-orders.sql").write_text(pg, encoding="utf-8")
+    (HERE / "sql/mysql/02-orders.sql").write_text(my, encoding="utf-8")
+
+
+DEPENDENCIES = [("postal_code", "city"), ("customer_id", "email")]
+
+
+def strength(determinants, pairs):
+    if pairs == 0:
+        return "100"
+    v = (Decimal(determinants * 100) / Decimal(pairs)).quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP).normalize()
+    return format(v, "f")
+
+
+def expected_relations(rows, orders):
+    """The figures of the redundancy (orders.customer_id in customers.customer_id, both ways) and dependency analyses."""
+    ids = {r["customer_id"] for r in rows}
+    ordered = {o["customer_id"] for o in orders if o["customer_id"] is not None}
+    ab_null = sum(1 for o in orders if o["customer_id"] is None)
+    ab_missing = sum(1 for o in orders if o["customer_id"] is not None and o["customer_id"] not in ids)
+    out = {"redundancy": {"rowCount": len(orders), "red:bRows": len(rows),
+                          "red:ab:rows": len(orders), "red:ab:found": len(orders) - ab_null - ab_missing, "red:ab:notFound": ab_missing,
+                          "red:ab:nullKey": ab_null,
+                          "red:ba:rows": len(rows), "red:ba:found": sum(1 for i in ids if i in ordered),
+                          "red:ba:notFound": sum(1 for i in ids if i not in ordered), "red:ba:nullKey": 0},
+           "frequencyValues": FREQUENCY_VALUES, "dependency": {}}
+    for a, b in DEPENDENCIES:
+        def text(v, name):
+            return None if v is None else text_of(v, "TEXT", name) if isinstance(v, str) else v
+        kept = [(text(r[a], a), text(r[b], b)) for r in rows if r[a] is not None and r[b] is not None]
+        dependents = {}
+        rows_of = {}
+        for x, y in kept:
+            dependents.setdefault(x, {}).setdefault(y, 0)
+            dependents[x][y] += 1
+            rows_of[x] = rows_of.get(x, 0) + 1
+        conflicts = {x: ys for x, ys in dependents.items() if len(ys) > 1}
+        pairs = sum(len(ys) for ys in dependents.values())
+        largest = sorted(((x, rows_of[x]) for x in conflicts), key=lambda kv: -kv[1])[:FREQUENCY_VALUES]
+        out["dependency"][f"{a} \u2192 {b}"] = {
+            "fd:skipped": len(rows) - len(kept), "fd:determinants": len(dependents), "fd:pairs": pairs,
+            "fd:strength": strength(len(dependents), pairs), "fd:conflicts": len(conflicts),
+            "fd:conflictRows": sum(rows_of[x] for x in conflicts),
+            "fd:largest": [[shown(x), c] for x, c in largest],
+            "splits": {str(shown(x)): sorted([[shown(y), c] for y, c in conflicts[x].items()], key=lambda v: (-v[1], str(v[0]))) for x, _ in largest},
+        }
+    path = HERE / "expected/relations.json"
+    path.write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    return out
+
+
 COLUMNS = [
     # name, PostgreSQL type, MySQL type, kind, default (as SQL text) or None
     ("customer_id", "INTEGER NOT NULL PRIMARY KEY", "INT NOT NULL PRIMARY KEY", "NUMBER", None),
@@ -441,7 +572,14 @@ def expected(rows):
 
 if __name__ == "__main__":
     rows = make_rows()
+    plant_dependency(rows)
     write_sql(rows)
     e = expected(rows)
+    orders = make_orders()
+    write_orders(orders)
+    rel = expected_relations(rows, orders)
     for name, c in e["columns"].items():
         print(f"{name:15} nulls {c['nullCount']:5}  blanks {c.get('blankCount', '-'):>5}  distinct {c['distinctCount']:6}  duplicates {c['duplicateCount']:5}")
+    print("orders in customers:", {k: v for k, v in rel["redundancy"].items() if k.startswith("red:")})
+    for k, d in rel["dependency"].items():
+        print(f"{k}: strength {d['fd:strength']}, {d['fd:conflicts']} conflicts, {d['fd:conflictRows']} rows, {d['fd:skipped']} skipped")

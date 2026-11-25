@@ -64,6 +64,13 @@ public class LocalRunner implements Runner {
             DatabaseMetaData md = first.getMetaData();
             String product = md.getDatabaseProductName() + " " + md.getDatabaseProductVersion();
             Sql sql = new Sql(job, quote(md), version(md));
+            String kind = Analyses.Definition.kindOf(job.definition());
+            if (!"column".equals(kind)) {
+                Relations relations = new Relations(jdbc, job, listener, stop, first, sql, product);
+                if ("redundancy".equals(kind)) relations.redundancy(open);
+                else relations.dependency();
+                return;
+            }
             List<Query> plan = plan(job);
             listener.started(product, plan.size());
 
@@ -160,12 +167,21 @@ public class LocalRunner implements Runner {
             this.job = job;
             this.quote = quote;
             this.version = version;
-            String t = q(job.table());
-            this.table = "none".equals(job.containerKind()) || job.container() == null || job.container().isBlank() ? t : q(job.container()) + "." + t;
+            this.table = table(quote, job.containerKind(), job.container(), job.table());
+        }
+
+        /** A table's name as SQL: quoted, with its schema or catalog. */
+        static String table(String quote, String containerKind, String container, String table) {
+            String t = q(quote, table);
+            return "none".equals(containerKind) || container == null || container.isBlank() ? t : q(quote, container) + "." + t;
+        }
+
+        static String q(String quote, String name) {
+            return quote.isEmpty() ? name : quote + name.replace(quote, quote + quote) + quote;
         }
 
         String q(String name) {
-            return quote.isEmpty() ? name : quote + name.replace(quote, quote + quote) + quote;
+            return q(quote, name);
         }
 
         String filter() {
@@ -365,7 +381,7 @@ public class LocalRunner implements Runner {
         return regex && Indicators.template(Indicators.REGEX_MATCHING, flavour, version).filter(t -> !t.language().equals("SQL")).isPresent();
     }
 
-    private static String version(DatabaseMetaData md) {
+    static String version(DatabaseMetaData md) {
         try {
             return md.getDatabaseMajorVersion() + "." + md.getDatabaseMinorVersion();
         } catch (SQLException | RuntimeException e) {
@@ -403,7 +419,7 @@ public class LocalRunner implements Runner {
 
     // ------------------------------------------------------------------------------------------------------------ JDBC
 
-    private static Statement statement(Connection c, Job job, Stop stop) throws SQLException {
+    static Statement statement(Connection c, Job job, Stop stop) throws SQLException {
         Statement s = c.createStatement();
         try {
             s.setQueryTimeout(job.queryTimeoutSeconds());
@@ -414,7 +430,7 @@ public class LocalRunner implements Runner {
         return s;
     }
 
-    private static Object[] first(Connection c, Job job, String sql, Stop stop) throws SQLException {
+    static Object[] first(Connection c, Job job, String sql, Stop stop) throws SQLException {
         Statement s = statement(c, job, stop);
         try (s; ResultSet rs = s.executeQuery(sql)) {
             if (!rs.next()) return null;
@@ -465,7 +481,7 @@ public class LocalRunner implements Runner {
         }
     }
 
-    private static String quote(DatabaseMetaData md) {
+    static String quote(DatabaseMetaData md) {
         try {
             String q = md.getIdentifierQuoteString();
             return q == null || q.isBlank() ? "" : q.strip();

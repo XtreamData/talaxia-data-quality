@@ -5,6 +5,24 @@ new features, the last with fixes only. Each version is a Git tag (`v0.1.0`); `s
 
 ## Unreleased
 
+Kinds of analysis: redundancy and functional dependency.
+
+- **New analysis starts with the kind**: column analysis, redundancy, functional dependency (match analysis comes in
+  0.5.0, correlation in 0.6.0). The Explorer shows each analysis's kind by its icon.
+- **Redundancy**: the key values of table A looked for in table B (orphans), and back (B in A), as tdq-studio-se's Row
+  Comparison. Key columns of A are paired with columns of B, in order; rows with a null in the key are counted apart.
+  The score is the share of A's rows found in B (B in A only when that is the one direction run). Both tables on one
+  connection: one query per direction, in the database. Table B on another connection: Data Quality reads both tables'
+  keys (at most 200,000 distinct keys each) and compares them itself; numbers compare by value (`10` and `10.00`).
+  Results: both directions with found, not found and null key, and the rows behind not found and null key.
+- **Functional dependency**: does a column decide another (each postal code one city)? Strength = distinct determinant
+  values ÷ distinct pairs; the score is the mean strength. Results per dependency: strength, values in conflict, rows in
+  conflict, rows skipped (a null in either column, unless nulls count as values), the largest conflicts (as many as
+  *Conflicts kept*) with their dependent values and rows, and the rows of one conflict or of all.
+- Test kit: a second table `orders` (30,000 rows: 150 orders of customers that don't exist, 20 without a customer, 400
+  customers without an order) and a planted dependency in `customers` (postal code → city, 40 postal codes with a
+  second city). `run.py` checks both kinds on each database and redundancy across them (orders on PostgreSQL, customers
+  on MySQL). The sample databases must be loaded again: `docker compose down -v && docker compose up -d`.
 - CI builds both Docker images as an install does (`docker compose build`), starts them together and checks that the
   server answers through the web app and that both report the version in `VERSION`.
 
