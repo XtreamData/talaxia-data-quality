@@ -65,6 +65,10 @@ public class LocalRunner implements Runner {
             String product = md.getDatabaseProductName() + " " + md.getDatabaseProductVersion();
             Sql sql = new Sql(job, quote(md), version(md));
             String kind = Analyses.Definition.kindOf(job.definition());
+            if ("match".equals(kind)) {
+                MatchRun.run(job, listener, stop, first, sql, product);
+                return;
+            }
             if (!"column".equals(kind)) {
                 Relations relations = new Relations(jdbc, job, listener, stop, first, sql, product);
                 if ("redundancy".equals(kind)) relations.redundancy(open);

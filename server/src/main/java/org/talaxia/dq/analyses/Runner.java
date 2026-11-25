@@ -20,11 +20,23 @@ public interface Runner {
      * null: B is read through the analysis's own connection).
      */
     record Job(long runId, Jdbc.Target target, String flavour, String containerKind, String container, String table, Analyses.Definition definition,
-            int parallel, int queryTimeoutSeconds, java.util.Map<String, Patterns.Pattern> patterns, Jdbc.Target targetB, String flavourB) {
+            int parallel, int queryTimeoutSeconds, java.util.Map<String, Patterns.Pattern> patterns, Jdbc.Target targetB, String flavourB,
+            MatchLimits limits) {
         Job(long runId, Jdbc.Target target, String flavour, String containerKind, String container, String table, Analyses.Definition definition,
                 int parallel, int queryTimeoutSeconds, java.util.Map<String, Patterns.Pattern> patterns) {
-            this(runId, target, flavour, containerKind, container, table, definition, parallel, queryTimeoutSeconds, patterns, null, null);
+            this(runId, target, flavour, containerKind, container, table, definition, parallel, queryTimeoutSeconds, patterns, null, null, MatchLimits.DEFAULT);
         }
+
+        Job(long runId, Jdbc.Target target, String flavour, String containerKind, String container, String table, Analyses.Definition definition,
+                int parallel, int queryTimeoutSeconds, java.util.Map<String, Patterns.Pattern> patterns, Jdbc.Target targetB, String flavourB) {
+            this(runId, target, flavour, containerKind, container, table, definition, parallel, queryTimeoutSeconds, patterns, targetB, flavourB,
+                    MatchLimits.DEFAULT);
+        }
+    }
+
+    /** A match run's limits: rows read at most (never above 200,000), rows per block at most. */
+    record MatchLimits(int rows, int blockRows) {
+        static final MatchLimits DEFAULT = new MatchLimits(200_000, 1000);
     }
 
     /** What the runner reports, as it goes. */
@@ -39,6 +51,10 @@ public interface Runner {
 
         /** A query has finished. */
         void progress(boolean ok);
+
+        /** A match run's groups, saved at the end. */
+        default void groups(List<Runs.GroupRow> groups) {
+        }
     }
 
     /** Stopping a run: the statements under way are cancelled, the ones not started are not run. */

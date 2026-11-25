@@ -28,6 +28,8 @@ public class Settings {
             new Def("runsAtOnce", "Runs at once on this server", 4, 1, 32),
             new Def("runTimeLimitMinutes", "Time limit per run (minutes)", 30, 1, 1440),
             new Def("frequencyValues", "Values kept per frequency table", 20, 5, 1000),
+            new Def("matchRows", "Rows matched at most (match analysis)", 200_000, 1000, 200_000),
+            new Def("matchBlockRows", "Rows per block at most (match analysis)", 1000, 50, 5000),
             new Def("keepRunsDays", "Keep runs for (days, 0: for ever)", 365, 0, 3650),
             new Def("auditRetentionDays", "Keep the audit log for (days, 0: for ever)", 365, 0, 3650),
             new Def("backupsKept", "Backups kept", 7, 1, 90));

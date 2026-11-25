@@ -128,7 +128,7 @@ public class RunService {
                 flavourB = cb.flavour();
             }
             Runner.Job job = new Runner.Job(r.id(), target, c.flavour(), a.containerKind(), a.container(), a.table(), d,
-                    Math.max(1, settings.number("queriesPerAnalysis")), Math.max(1, settings.number("queryTimeoutMinutes")) * 60, used, targetB, flavourB);
+                    Math.max(1, settings.number("queriesPerAnalysis")), Math.max(1, settings.number("queryTimeoutMinutes")) * 60, used, targetB, flavourB, limits(settings));
             runner.run(job, new Runner.Listener() {
                 @Override
                 public void started(String product, int queries) {
@@ -148,6 +148,11 @@ public class RunService {
                 @Override
                 public void progress(boolean ok) {
                     runs.progress(r.id(), ok);
+                }
+
+                @Override
+                public void groups(List<Runs.GroupRow> groups) {
+                    runs.groups(r.id(), groups);
                 }
             }, stop);
             Runs.Run now = runs.find(r.id()).orElseThrow();
@@ -175,6 +180,11 @@ public class RunService {
         }
     }
 
+    /** A match run's limits, from Settings: never above 200,000 rows. */
+    static Runner.MatchLimits limits(Settings settings) {
+        return new Runner.MatchLimits(Math.min(200_000, Math.max(1000, settings.number("matchRows"))), Math.max(50, settings.number("matchBlockRows")));
+    }
+
     /**
      * The scores of a run, by kind. Redundancy: the share of A's rows whose key B has (B's rows in A when only that
      * direction runs; the other direction is informational). Functional dependency: each dependency's strength, and their
@@ -187,6 +197,14 @@ public class RunService {
         Map<String, String> f = new LinkedHashMap<>();
         for (Runs.Result r : results) {
             if (r.ok() && r.value() != null) f.put(r.column() + "\u0000" + r.indicator(), r.value());
+        }
+        if ("match".equals(kind)) {
+            String read = f.get("\u0000match:rowsRead");
+            String grouped = f.get("\u0000match:rowsInGroups");
+            if (read != null && grouped != null && Long.parseLong(read) > 0) {
+                out.put("", 100.0 * (Long.parseLong(read) - Long.parseLong(grouped)) / Long.parseLong(read));
+            }
+            return out;
         }
         if ("redundancy".equals(kind)) {
             for (String dir : List.of("ab", "ba")) {

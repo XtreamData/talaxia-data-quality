@@ -192,7 +192,7 @@ public class AnalysesController {
         Analyses.Analysis from = analysis(projectId, id);
         Analyses.Body b = new Analyses.Body(analyses.freeName(projectId, from.name()), from.folder(), from.kind(), from.connectionId(),
                 from.containerKind(), from.container(), from.table(), from.definition().columns(), from.definition().rowFilter(),
-                from.definition().frequencyValues(), from.definition().redundancy(), from.definition().dependency());
+                from.definition().frequencyValues(), from.definition().redundancy(), from.definition().dependency(), from.definition().match());
         Analyses.Analysis a = analyses.create(projectId, b, from.definition(), principal.getName());
         Map<String, Object> d = describe(a);
         d.put("copyOf", from.name());
@@ -283,8 +283,8 @@ public class AnalysesController {
         String table = Analyses.trim(b.table());
         if (table == null) throw new IllegalArgumentException("Choose a table.");
         if (!Analyses.KINDS.contains(b.kindValue())) {
-            throw new IllegalArgumentException("match".equals(b.kindValue()) || "correlation".equals(b.kindValue())
-                    ? "Match and correlation analyses come in a later release." : "kind: column, redundancy or dependency.");
+            throw new IllegalArgumentException("correlation".equals(b.kindValue())
+                    ? "Correlation analyses come in a later release." : "kind: column, redundancy, dependency or match.");
         }
         if (b.redundancy() != null && b.redundancy().connectionId() != null) {
             connections.find(projectId, b.redundancy().connectionId())
@@ -298,7 +298,7 @@ public class AnalysesController {
             }
         }
         return new Analyses.Body(name, folder, b.kindValue(), b.connectionId(), kind, "none".equals(kind) ? null : container, table, b.columns(),
-                b.rowFilter(), b.frequencyValues(), b.redundancy(), b.dependency());
+                b.rowFilter(), b.frequencyValues(), b.redundancy(), b.dependency(), b.match());
     }
 
     private View view(Analyses.Analysis a) {
@@ -328,6 +328,7 @@ public class AnalysesController {
     private static int size(Analyses.Definition d) {
         if (d.redundancy() != null) return d.redundancy().columnsA().size();
         if (d.dependency() != null) return d.dependency().pairs().size();
+        if (d.match() != null) return d.match().columns().size();
         return d.columns().size();
     }
 
