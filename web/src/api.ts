@@ -1,0 +1,329 @@
+// Data Quality's API (/api, its own server). Session cookie sign-in; CSRF uses the cookie-to-header pattern
+// (XSRF-TOKEN cookie -> X-XSRF-TOKEN header), as in the studio.
+
+export interface Me {
+  id: number;
+  username: string;
+  displayName: string;
+  email?: string;
+  admin: boolean;
+}
+
+/** ADMIN acts as a Data Steward in every project. */
+export type Standing = "ADMIN" | "STEWARD" | "VIEWER";
+export type Role = "STEWARD" | "VIEWER";
+export const ROLE_LABEL: Record<Standing, string> = { ADMIN: "Administrator", STEWARD: "Data Steward", VIEWER: "Viewer" };
+
+export interface MyProject {
+  id: number;
+  name: string;
+  description?: string;
+  role: Standing;
+}
+export interface Member {
+  userId: number;
+  username: string;
+  displayName: string;
+  enabled: boolean;
+  role: Role;
+  addedAt: string;
+  addedBy: string;
+}
+export interface ProjectDetail {
+  id: number;
+  name: string;
+  description?: string;
+  archived: boolean;
+  role: Standing;
+  members: Member[];
+  connections: number;
+}
+
+export type Form = "KNOWN" | "JDBC";
+export interface Flavour {
+  id: string;
+  label: string;
+  /** the database matches regular expressions; else Data Quality checks distinct values itself */
+  regex: boolean;
+}
+export interface KnownDatabase {
+  id: string;
+  label: string;
+  flavour: string;
+  port: number;
+  urlTemplate: string;
+  driver: string;
+  driverClass: string;
+  databaseLabel: string;
+}
+export interface Preset {
+  id: string;
+  label: string;
+  url: string;
+  driver: string;
+  driverClass: string;
+  flavour: string;
+}
+export interface Catalog {
+  databases: KnownDatabase[];
+  presets: Preset[];
+  flavours: Flavour[];
+}
+export interface DriverRow {
+  coordinate: string;
+  /** uploaded to the studio (Ops Center, Configuration > JDBC Drivers) */
+  uploaded: boolean;
+  /** already fetched into Data Quality */
+  cached: boolean;
+}
+export interface Drivers {
+  studio: { ok: boolean; message?: string };
+  drivers: DriverRow[];
+}
+
+export interface ConnectionView {
+  id: number;
+  name: string;
+  form: Form;
+  databaseType?: string;
+  host?: string;
+  port?: number;
+  database?: string;
+  schema?: string;
+  url: string;
+  driver: string;
+  driverClass: string;
+  flavour: string;
+  flavourLabel: string;
+  regex: boolean;
+  username?: string;
+  hasPassword: boolean;
+  label?: string;
+  createdAt: string;
+  createdBy: string;
+  updatedAt: string;
+  updatedBy: string;
+  testedAt?: string;
+  testOk?: boolean;
+  testMessage?: string;
+}
+/** What the dialog sends; for a change, password undefined keeps the stored one and "" removes it. */
+export interface ConnectionBody {
+  name: string;
+  form: Form;
+  databaseType?: string;
+  host?: string;
+  port?: number;
+  database?: string;
+  schema?: string;
+  url?: string;
+  driver?: string;
+  driverClass?: string;
+  flavour?: string;
+  username?: string;
+  password?: string;
+  label?: string;
+}
+export interface TestResult {
+  ok: boolean;
+  message: string;
+  product?: string;
+  productVersion?: string;
+  driverName?: string;
+  driverVersion?: string;
+  millis: number;
+  /** true: the user can change tables (a warning); null: the database does not say */
+  canWrite?: boolean | null;
+}
+export interface Containers {
+  kind: "schema" | "catalog";
+  names: string[];
+  current?: string;
+}
+export interface Table {
+  name: string;
+  type: string;
+  remarks?: string;
+}
+export interface Column {
+  name: string;
+  type: string;
+  size: number;
+  scale: number;
+  nullable: boolean;
+  remarks?: string;
+}
+
+export interface UserView {
+  id: number;
+  username: string;
+  displayName: string;
+  email?: string;
+  admin: boolean;
+  enabled: boolean;
+  createdAt: string;
+  lastSignIn?: string;
+}
+export interface ProjectRow {
+  id: number;
+  name: string;
+  description?: string;
+  archived: boolean;
+  createdAt: string;
+  createdBy: string;
+  members: number;
+  stewards: number;
+  connections: number;
+}
+export interface SettingDef {
+  key: string;
+  label: string;
+  fallback: string | number;
+  min: number;
+  max: number;
+}
+export interface SettingsView {
+  values: Record<string, string | number>;
+  definitions: SettingDef[];
+}
+export interface AuditEvent {
+  id: number;
+  at: string;
+  username?: string;
+  action: string;
+  ok: boolean;
+  projectId?: number;
+  targetType?: string;
+  targetId?: string;
+  targetName?: string;
+  details?: Record<string, unknown>;
+  ip?: string;
+}
+export interface Backup {
+  file: string;
+  size: number;
+  madeAt: string;
+}
+export interface PartVersion {
+  version: string;
+  commit?: string;
+  tag?: string;
+  builtAt?: string;
+  java?: string;
+}
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+function readCookie(name: string): string | null {
+  const m = document.cookie.match(new RegExp("(?:^|; )" + name + "=([^;]*)"));
+  return m ? decodeURIComponent(m[1]) : null;
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (method !== "GET") {
+    const token = readCookie("XSRF-TOKEN");
+    if (token) headers["X-XSRF-TOKEN"] = token;
+  }
+  const res = await fetch(path, { method, headers, credentials: "same-origin", body: body === undefined ? undefined : JSON.stringify(body) });
+  if (!res.ok) {
+    let message = `The server answered ${res.status}.`;
+    try {
+      const p = await res.json();
+      if (p && typeof p.detail === "string" && p.detail) message = p.detail;
+    } catch {
+      // no body
+    }
+    if (res.status === 401 && path !== "/api/auth/login" && path !== "/api/auth/me") window.dispatchEvent(new Event("dq-signed-out"));
+    throw new ApiError(res.status, message);
+  }
+  if (res.status === 204) return undefined as T;
+  const text = await res.text();
+  return (text ? JSON.parse(text) : undefined) as T;
+}
+
+const enc = encodeURIComponent;
+
+export const api = {
+  csrf: () => request<unknown>("GET", "/api/auth/csrf"),
+  login: async (username: string, password: string) => {
+    await api.csrf();
+    return request<Me>("POST", "/api/auth/login", { username, password });
+  },
+  logout: () => request<void>("POST", "/api/auth/logout"),
+  me: () => request<Me>("GET", "/api/auth/me"),
+  changePassword: (currentPassword: string, newPassword: string) => request<void>("POST", "/api/auth/password", { currentPassword, newPassword }),
+  instance: () => request<{ name: string; studioLink: string }>("GET", "/api/instance"),
+  version: () => request<PartVersion>("GET", "/api/version"),
+
+  projects: () => request<MyProject[]>("GET", "/api/projects"),
+  project: (id: number) => request<ProjectDetail>("GET", `/api/projects/${id}`),
+
+  catalog: () => request<Catalog>("GET", "/api/catalog"),
+  drivers: () => request<Drivers>("GET", "/api/drivers"),
+  connections: (p: number) => request<ConnectionView[]>("GET", `/api/projects/${p}/connections`),
+  connection: (p: number, id: number) => request<ConnectionView>("GET", `/api/projects/${p}/connections/${id}`),
+  createConnection: (p: number, b: ConnectionBody) => request<ConnectionView>("POST", `/api/projects/${p}/connections`, b),
+  updateConnection: (p: number, id: number, b: ConnectionBody) => request<ConnectionView>("PUT", `/api/projects/${p}/connections/${id}`, b),
+  deleteConnection: (p: number, id: number) => request<void>("DELETE", `/api/projects/${p}/connections/${id}`),
+  testUnsaved: (p: number, b: ConnectionBody & { id?: number }) => request<TestResult>("POST", `/api/projects/${p}/connections/test`, b),
+  testConnection: (p: number, id: number) => request<TestResult>("POST", `/api/projects/${p}/connections/${id}/test`),
+  containers: (p: number, id: number) => request<Containers>("GET", `/api/projects/${p}/connections/${id}/containers`),
+  tables: (p: number, id: number, kind: string, container: string) =>
+    request<Table[]>("GET", `/api/projects/${p}/connections/${id}/tables?kind=${enc(kind)}&container=${enc(container)}`),
+  columns: (p: number, id: number, kind: string, container: string, table: string) =>
+    request<Column[]>("GET", `/api/projects/${p}/connections/${id}/columns?kind=${enc(kind)}&container=${enc(container)}&table=${enc(table)}`),
+
+  users: () => request<UserView[]>("GET", "/api/admin/users"),
+  createUser: (u: { username: string; displayName: string; email?: string; password: string; admin: boolean }) =>
+    request<UserView>("POST", "/api/admin/users", u),
+  updateUser: (id: number, u: { displayName: string; email?: string; admin: boolean; enabled: boolean }) =>
+    request<UserView>("PUT", `/api/admin/users/${id}`, u),
+  resetPassword: (id: number, password: string) => request<void>("POST", `/api/admin/users/${id}/password`, { password }),
+  adminProjects: () => request<ProjectRow[]>("GET", "/api/admin/projects"),
+  createProject: (name: string, description: string) => request<ProjectRow>("POST", "/api/admin/projects", { name, description }),
+  updateProject: (id: number, b: { name: string; description?: string; archived: boolean }) => request<ProjectRow>("PUT", `/api/admin/projects/${id}`, b),
+  members: (id: number) => request<Member[]>("GET", `/api/admin/projects/${id}/members`),
+  setMember: (id: number, userId: number, role: Role) => request<Member[]>("PUT", `/api/admin/projects/${id}/members/${userId}`, { role }),
+  removeMember: (id: number, userId: number) => request<Member[]>("DELETE", `/api/admin/projects/${id}/members/${userId}`),
+  settings: () => request<SettingsView>("GET", "/api/admin/settings"),
+  saveSettings: (v: Record<string, string | number>) => request<SettingsView>("PUT", "/api/admin/settings", v),
+  backups: () => request<Backup[]>("GET", "/api/admin/backups"),
+  backUp: () => request<Backup>("POST", "/api/admin/backups"),
+  audit: (q: string, before?: number) =>
+    request<AuditEvent[]>("GET", `/api/admin/audit?limit=100${q ? `&q=${enc(q)}` : ""}${before ? `&before=${before}` : ""}`),
+};
+
+export async function webVersion(): Promise<PartVersion> {
+  try {
+    const res = await fetch("/version.json", { cache: "no-store" });
+    if (res.ok) return (await res.json()) as PartVersion;
+  } catch {
+    // development
+  }
+  return { version: "dev" };
+}
+
+/** A short date ("24 Nov 18:20", or "Today 18:20"); the full date is the title. */
+export function shortDate(iso?: string | null): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  const now = new Date();
+  const time = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  if (d.toDateString() === now.toDateString()) return `Today ${time}`;
+  const opts: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" };
+  if (d.getFullYear() !== now.getFullYear()) opts.year = "numeric";
+  return `${d.toLocaleDateString("en-GB", opts)} ${time}`;
+}
+
+export function fullDate(iso?: string | null): string {
+  return iso ? new Date(iso).toLocaleString("en-GB") : "";
+}

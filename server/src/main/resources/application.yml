@@ -1,0 +1,49 @@
+spring:
+  application:
+    name: talaxia-dq
+  # Everything Data Quality keeps is in one SQLite file while it is a prototype: users, projects, connections, analyses,
+  # runs and results. WAL lets readers work while one writer writes; a busy writer is waited for up to 10 seconds.
+  datasource:
+    url: jdbc:sqlite:${talaxia.dq.data-dir}/dq.db?foreign_keys=on&journal_mode=WAL&busy_timeout=10000&synchronous=NORMAL
+    hikari:
+      maximum-pool-size: 4
+  flyway:
+    locations: classpath:db/migration
+  mvc:
+    problemdetails:
+      enabled: true
+  jackson:
+    default-property-inclusion: non_null
+
+server:
+  port: ${TALAXIA_DQ_SERVER_PORT:8082}
+  # behind nginx: the browser's address (X-Forwarded-For) for the audit log
+  forward-headers-strategy: framework
+  servlet:
+    session:
+      cookie:
+        name: TALAXIA_DQ_SESSION
+      timeout: ${TALAXIA_DQ_SESSION_TIMEOUT:8h}
+
+management:
+  endpoints:
+    web:
+      base-path: /api/actuator
+      exposure:
+        include: health
+
+talaxia:
+  dq:
+    # dq.db, the key for stored passwords (when TALAXIA_DQ_SECRET_KEY is empty), the driver cache and backups
+    data-dir: ${TALAXIA_DQ_DATA:./data}
+    # the first administrator, made at first start when there are no users; an empty password is generated and logged once
+    admin-username: ${TALAXIA_DQ_ADMIN_USERNAME:admin}
+    admin-password: ${TALAXIA_DQ_ADMIN_PASSWORD:}
+    # 32 bytes, base64, for the connections' passwords; empty: a key file in the data folder
+    secret-key: ${TALAXIA_DQ_SECRET_KEY:}
+    # JDBC drivers come from the studio (managed in the Ops Center); the token is the studio's TALAXIA_DQ_TOKEN
+    studio-url: ${TALAXIA_STUDIO_URL:http://localhost:8080}
+    studio-token: ${TALAXIA_DQ_TOKEN:}
+    # where users open the studio (the link in the user menu); empty: no link
+    studio-link: ${TALAXIA_STUDIO_LINK:}
+    version-file: ${TALAXIA_VERSION_FILE:}
