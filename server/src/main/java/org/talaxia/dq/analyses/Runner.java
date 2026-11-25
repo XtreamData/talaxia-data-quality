@@ -19,7 +19,7 @@ public interface Runner {
      * limit.
      */
     record Job(long runId, Jdbc.Target target, String flavour, String containerKind, String container, String table, Analyses.Definition definition,
-            int parallel, int queryTimeoutSeconds) {
+            int parallel, int queryTimeoutSeconds, java.util.Map<String, Patterns.Pattern> patterns) {
     }
 
     /** What the runner reports, as it goes. */

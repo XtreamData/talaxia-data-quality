@@ -9,3 +9,7 @@ Data Quality reads each file's SQL templates (`sqlGenericExpression`, one per da
 generic one) and fills them in as tdq-studio-se does: `__TABLE_NAME__`, `__COLUMN_NAMES__`, `__WHERE_CLAUSE__`,
 `__AND_WHERE_CLAUSE__`, `__GROUP_BY_ALIAS__`, `__LIMIT_ROW__`, `__LIMIT_OFFSET__`, `__LIMIT_ROW_PLUS_OFFSET__`. See
 `org.talaxia.dq.analyses.Indicators`.
+
+From Data Quality 0.3.0 also the pattern and date frequency and the pattern matching definitions, and the pattern
+library: `../patterns/regex/` (from `main/plugins/org.talend.dataprofiler.core/patterns/`) and `../patterns/sql/` (from
+`.../sql_like/`), copied unchanged from the same commit, under the same licence.

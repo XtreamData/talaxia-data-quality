@@ -64,7 +64,21 @@ public final class Indicators {
             new Group("simple", "Simple statistics", "Nulls, blanks, the default value, distinct, unique and duplicate values"),
             new Group("text", "Text statistics", "Lengths of the values: without blanks and nulls, with blanks, with nulls, with both"),
             new Group("summary", "Summary statistics", "Minimum, maximum, mean, median and quartiles of numbers; minimum and maximum of dates"),
-            new Group("frequency", "Value frequency", "The most and least frequent values, with their counts"));
+            new Group("frequency", "Value frequency", "The most and least frequent values, with their counts"),
+            new Group("pattern", "Pattern frequency", "The most and least frequent shapes of the values: letters as a and A, digits as 9"),
+            new Group("date", "Date frequency", "How many values fall in each year, quarter, month or ISO week"),
+            new Group("matching", "Pattern matching", "Values checked against patterns of the library: regular expressions and SQL LIKE"));
+
+    /** How a frequency table groups the values: as they are, by their shape, or by a part of the date. */
+    public enum Expr {
+        NONE, PATTERN, YEAR, QUARTER, MONTH, WEEK
+    }
+
+    /** Pattern matching, one query per pattern of a column: regular expression or SQL LIKE. Not chosen as indicators. */
+    public static final Indicator REGEX_MATCHING = new Indicator("regexMatching", "matching", "Regular expression matching", "Regular Expression Matching",
+            Set.of(Kind.TEXT), Shape.VALUE, null, List.of(), null);
+    public static final Indicator SQL_MATCHING = new Indicator("sqlMatching", "matching", "SQL pattern matching", "SQL Pattern Matching", Set.of(Kind.TEXT),
+            Shape.VALUE, null, List.of(), null);
 
     private static final Set<Kind> ALL = Set.of(Kind.TEXT, Kind.NUMBER, Kind.DATE, Kind.OTHER);
     private static final Set<Kind> TEXT = Set.of(Kind.TEXT);
@@ -105,16 +119,28 @@ public final class Indicators {
         l.add(new Indicator("sum", "summary", "Sum", "Sum", NUMBER, Shape.VALUE, null, List.of(), null));
         l.add(new Indicator("frequencyTable", "frequency", "Frequency table", "Frequency Table", ALL, Shape.FREQUENCY, null, List.of(), null));
         l.add(new Indicator("lowFrequencyTable", "frequency", "Low frequency table", "Low Frequency Table", ALL, Shape.FREQUENCY, null, List.of(), null));
+        l.add(new Indicator("patternFrequencyTable", "pattern", "Pattern frequency table", "Pattern Frequency Table", TEXT, Shape.FREQUENCY, null, List.of(),
+                null));
+        l.add(new Indicator("patternLowFrequencyTable", "pattern", "Pattern low frequency table", "Pattern Low Frequency Table", TEXT, Shape.FREQUENCY, null,
+                List.of(), null));
+        Set<Kind> dates = Set.of(Kind.DATE);
+        for (String part : List.of("Year", "Quarter", "Month", "Week")) {
+            String id = part.toLowerCase(java.util.Locale.ROOT);
+            l.add(new Indicator(id + "FrequencyTable", "date", part + " frequency table", part + " Frequency Table", dates, Shape.FREQUENCY, null, List.of(),
+                    null));
+            l.add(new Indicator(id + "LowFrequencyTable", "date", part + " low frequency table", part + " Low Frequency Table", dates, Shape.FREQUENCY, null,
+                    List.of(), null));
+        }
         LIST = List.copyOf(l);
     }
 
     /** What a new analysis ticks for a column of each kind. */
     public static final Map<Kind, List<String>> DEFAULTS = Map.of(
             Kind.TEXT, List.of("nullCount", "blankCount", "distinctCount", "uniqueCount", "duplicateCount", "minLength", "maxLength", "avgLength",
-                    "frequencyTable"),
+                    "frequencyTable", "patternFrequencyTable"),
             Kind.NUMBER, List.of("nullCount", "distinctCount", "uniqueCount", "duplicateCount", "minimum", "maximum", "mean", "median", "lowerQuartile",
                     "upperQuartile"),
-            Kind.DATE, List.of("nullCount", "distinctCount", "uniqueCount", "duplicateCount", "minimum", "maximum"),
+            Kind.DATE, List.of("nullCount", "distinctCount", "uniqueCount", "duplicateCount", "minimum", "maximum", "yearFrequencyTable"),
             Kind.OTHER, List.of("nullCount", "distinctCount"));
 
     /**
@@ -127,14 +153,33 @@ public final class Indicators {
                     "lowerQuartile", "SQLite runs the generic SQL, a self-join of the whole table: too slow beyond a few thousand rows.",
                     "upperQuartile", "SQLite runs the generic SQL, a self-join of the whole table: too slow beyond a few thousand rows."));
 
-    private static final Map<String, Map<String, String>> TEMPLATES = new LinkedHashMap<>();
+    /** A template for a language, for databases of this version and later ("": any version). */
+    record Versioned(String version, String body) {
+    }
+
+    private static final Map<String, Map<String, List<Versioned>>> TEMPLATES = new LinkedHashMap<>();
     private static final Map<String, String> DESCRIPTIONS = new LinkedHashMap<>();
+    /** Pattern frequency: per language, the characters replaced and what replaces them (letters a / A, digits 9). */
+    private static final Map<String, String[]> MAPPINGS = new LinkedHashMap<>();
 
     static {
         List<String> files = new ArrayList<>();
         files.add(ROW_COUNT.file());
+        files.add(REGEX_MATCHING.file());
+        files.add(SQL_MATCHING.file());
         for (Indicator i : LIST) if (i.file() != null) files.add(i.file());
         for (String f : files) read(f);
+    }
+
+    public static Expr expr(Indicator i) {
+        if (i.group().equals("pattern")) return Expr.PATTERN;
+        if (i.group().equals("date")) return Expr.valueOf(i.id().replace("LowFrequencyTable", "").replace("FrequencyTable", "").toUpperCase(java.util.Locale.ROOT));
+        return Expr.NONE;
+    }
+
+    /** The characters pattern frequency replaces for a flavour (its own mapping, else the generic one). */
+    public static String[] mapping(String flavour) {
+        return MAPPINGS.getOrDefault(flavour, MAPPINGS.get("SQL"));
     }
 
     private static void read(String file) {
@@ -143,15 +188,20 @@ public final class Indicators {
             f.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
             f.setNamespaceAware(false);
             Element root = f.newDocumentBuilder().parse(in).getDocumentElement();
-            Map<String, String> byLanguage = new LinkedHashMap<>();
+            Map<String, List<Versioned>> byLanguage = new LinkedHashMap<>();
             NodeList exprs = root.getElementsByTagName("sqlGenericExpression");
             for (int k = 0; k < exprs.getLength(); k++) {
                 Element e = (Element) exprs.item(k);
-                // a versioned template (Oracle 9, 10) is for that version only: the unversioned one is used
-                if (!e.getAttribute("version").isEmpty()) continue;
-                byLanguage.putIfAbsent(e.getAttribute("language"), e.getAttribute("body"));
+                byLanguage.computeIfAbsent(e.getAttribute("language"), x -> new ArrayList<>()).add(new Versioned(e.getAttribute("version"), e.getAttribute("body")));
             }
             TEMPLATES.put(file, byLanguage);
+            if (file.startsWith("Pattern Frequency")) {
+                NodeList maps = root.getElementsByTagName("charactersMapping");
+                for (int k = 0; k < maps.getLength(); k++) {
+                    Element e = (Element) maps.item(k);
+                    MAPPINGS.putIfAbsent(e.getAttribute("language"), new String[] {e.getAttribute("charactersToReplace"), e.getAttribute("replacementCharacters")});
+                }
+            }
             NodeList tags = root.getElementsByTagName("taggedValue");
             for (int k = 0; k < tags.getLength(); k++) {
                 Element e = (Element) tags.item(k);
@@ -178,13 +228,45 @@ public final class Indicators {
         return i.description() != null ? i.description() : DESCRIPTIONS.getOrDefault(i.file(), "");
     }
 
-    /** The flavour's own template, else the generic SQL; empty for an indicator worked out from others. */
+    /** The flavour's own template, else the generic SQL; empty for an indicator worked out from others. Any database version. */
     public static Optional<Template> template(Indicator i, String flavour) {
+        return template(i, flavour, null);
+    }
+
+    /**
+     * The flavour's own template for the database's version (the one for the highest version not above it, else the
+     * one for any version), else the generic SQL; empty for an indicator worked out from others.
+     */
+    public static Optional<Template> template(Indicator i, String flavour, String dbVersion) {
         if (i.file() == null) return Optional.empty();
-        Map<String, String> t = TEMPLATES.getOrDefault(i.file(), Map.of());
-        if (t.containsKey(flavour)) return Optional.of(new Template(t.get(flavour), flavour));
-        if (t.containsKey("SQL")) return Optional.of(new Template(t.get("SQL"), "SQL"));
+        Map<String, List<Versioned>> t = TEMPLATES.getOrDefault(i.file(), Map.of());
+        for (String lang : List.of(flavour, "SQL")) {
+            List<Versioned> vs = t.get(lang);
+            if (vs == null || vs.isEmpty()) continue;
+            Versioned best = null;
+            for (Versioned v : vs) {
+                if (v.version().isEmpty()) {
+                    if (best == null) best = v;
+                } else if (dbVersion != null && compare(v.version(), dbVersion) <= 0 && (best == null || best.version().isEmpty()
+                        || compare(v.version(), best.version()) > 0)) {
+                    best = v;
+                }
+            }
+            if (best != null) return Optional.of(new Template(best.body(), lang));
+        }
         return Optional.empty();
+    }
+
+    /** 8.0 against 8.4.3: by their numbers, as far as both go. */
+    static int compare(String a, String b) {
+        String[] x = a.split("[^0-9]+");
+        String[] y = b.split("[^0-9]+");
+        for (int k = 0; k < Math.min(x.length, y.length); k++) {
+            if (x[k].isEmpty() || y[k].isEmpty()) continue;
+            int c = Long.compare(Long.parseLong(x[k]), Long.parseLong(y[k]));
+            if (c != 0) return c;
+        }
+        return 0;
     }
 
     /** Why the flavour cannot run the indicator; empty when it can. */
@@ -200,7 +282,10 @@ public final class Indicators {
     }
 
     /** The values a template needs, as tdq-studio-se names them. */
-    public record Fill(String table, String column, String where, String limitRow, String limitOffset) {
+    public record Fill(String table, String column, String where, String limitRow, String limitOffset, String pattern) {
+        public Fill(String table, String column, String where, String limitRow, String limitOffset) {
+            this(table, column, where, limitRow, limitOffset, null);
+        }
     }
 
     /** The template with its placeholders filled in. where: the row filter and any condition of the indicator, or null. */
@@ -211,6 +296,7 @@ public final class Indicators {
                 .replace("<%=__GROUP_BY_ALIAS__%>", f.column())
                 .replace("<%=__WHERE_CLAUSE__%>", hasWhere ? "WHERE " + f.where() : "")
                 .replace("<%=__AND_WHERE_CLAUSE__%>", hasWhere ? "AND " + f.where() : "");
+        if (f.pattern() != null) s = s.replace("<%=__PATTERN_EXPR__%>", f.pattern());
         if (f.limitRow() != null) {
             long row = Long.parseLong(f.limitRow());
             long offset = Long.parseLong(f.limitOffset());

@@ -187,6 +187,60 @@ export interface IndicatorCatalog {
   groups: IndicatorGroup[];
   defaults: Record<Kind, string[]>;
   frequencyValues: number;
+  /** regular expressions run in the database; false: Data Quality checks the column's distinct values itself */
+  regexInDatabase: boolean;
+}
+export type PatternKind = "REGEX" | "SQL";
+export interface PatternUse {
+  analysisId: number;
+  analysisName: string;
+  column: string;
+}
+export interface PatternView {
+  /** sys:<folder>/<name> or p:<id> */
+  ref: string;
+  name: string;
+  folder: string;
+  kind: PatternKind;
+  description?: string;
+  purpose?: string;
+  /** language → expression; "SQL" is the generic one */
+  expressions: Record<string, string>;
+  system: boolean;
+  id?: number;
+  copiedFrom?: string;
+  updatedAt?: string;
+  updatedBy?: string;
+  usedBy: PatternUse[];
+}
+export interface PatternLibrary {
+  system: PatternView[];
+  project: PatternView[];
+}
+export interface PatternBody {
+  name: string;
+  folder: string;
+  kind: PatternKind;
+  description?: string;
+  expressions: Record<string, string>;
+  copiedFrom?: string;
+}
+export type DrillKind = "null" | "blank" | "default" | "duplicate" | "unique" | "value" | "nomatch";
+export interface DrillRequest {
+  column: string;
+  kind: DrillKind;
+  indicator?: string;
+  value?: string | null;
+  isNull?: boolean;
+  pattern?: string;
+  allColumns?: boolean;
+}
+export interface DrillRows {
+  sql: string;
+  columns: string[];
+  rows: (string | null)[][];
+  more: boolean;
+  note?: string;
 }
 export interface ColumnDef {
   name: string;
@@ -198,6 +252,8 @@ export interface ColumnDef {
   defaultValue?: string | null;
   countsOnly?: boolean;
   indicators: string[];
+  /** pattern references (sys:… or p:…), checked on the column */
+  patterns?: string[];
 }
 export interface Definition {
   columns: ColumnDef[];
@@ -450,6 +506,14 @@ export const api = {
   runs: (p: number, id: number) => request<RunView[]>("GET", `/api/projects/${p}/analyses/${id}/runs`),
   run: (p: number, runId: number) => request<RunDetail>("GET", `/api/projects/${p}/runs/${runId}`),
   stopRun: (p: number, runId: number) => request<RunView>("POST", `/api/projects/${p}/runs/${runId}/stop`),
+
+  rows: (p: number, runId: number, b: DrillRequest) => request<DrillRows>("POST", `/api/projects/${p}/runs/${runId}/rows`, b),
+  patterns: (p: number) => request<PatternLibrary>("GET", `/api/projects/${p}/patterns`),
+  createPattern: (p: number, b: PatternBody) => request<PatternView>("POST", `/api/projects/${p}/patterns`, b),
+  updatePattern: (p: number, id: number, b: PatternBody) => request<PatternView>("PUT", `/api/projects/${p}/patterns/${id}`, b),
+  deletePattern: (p: number, id: number) => request<void>("DELETE", `/api/projects/${p}/patterns/${id}`),
+  testPattern: (kind: PatternKind, expression: string, values: string[]) =>
+    request<{ value: string; matches: boolean }[]>("POST", "/api/patterns/test", { kind, expression, values }),
 
   users: () => request<UserView[]>("GET", "/api/admin/users"),
   createUser: (u: { username: string; displayName: string; email?: string; password: string; admin: boolean }) =>

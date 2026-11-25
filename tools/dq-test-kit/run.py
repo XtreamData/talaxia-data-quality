@@ -73,7 +73,26 @@ def connection_body(db, args):
             "database": "samples", "username": "dq_reader", "password": "dq_reader", "label": "KIT"}
 
 
-def analysis_body(db, connection_id, columns, indicators, expected):
+def pattern_refs(api, pid, expected):
+    """The kit's patterns in the library: system ones by name, and the project pattern it makes (once)."""
+    lib = api.call("GET", f"/api/projects/{pid}/patterns")
+    refs = {}
+    for p in expected["patterns"]:
+        if p["library"] == "system":
+            found = [x for x in lib["system"] if x["name"] == p["name"]]
+            if not found:
+                raise SystemExit(f"The system pattern {p['name']} is not in Data Quality's library.")
+            refs[p["name"]] = found[0]["ref"]
+        else:
+            found = [x for x in lib["project"] if x["name"] == p["name"]]
+            body = {"name": p["name"], "folder": "Test kit", "kind": p["kind"], "description": "Made by tools/dq-test-kit/run.py",
+                    "expressions": {"SQL": p["expression"]}}
+            made = api.call("PUT", f"/api/projects/{pid}/patterns/{found[0]['id']}", body) if found else api.call("POST", f"/api/projects/{pid}/patterns", body)
+            refs[p["name"]] = made["ref"]
+    return refs
+
+
+def analysis_body(db, connection_id, columns, indicators, expected, refs):
     """Every column, with every indicator that applies to its kind (and the default value count where it has one)."""
     chosen = []
     for c in columns:
@@ -85,8 +104,9 @@ def analysis_body(db, connection_id, columns, indicators, expected):
                     if i["id"] == "defaultValueCount" and "defaultValue" not in e:
                         continue
                     ids.append(i["id"])
+        patterns = [refs[p["name"]] for p in expected["patterns"] if c["name"] in p["columns"]]
         chosen.append({"name": c["name"], "type": c["type"], "size": c["size"], "scale": c["scale"], "nullable": c["nullable"],
-                       "kind": c["kind"], "defaultValue": e.get("defaultValue"), "indicators": ids})
+                       "kind": c["kind"], "defaultValue": e.get("defaultValue"), "indicators": ids, "patterns": patterns})
     if db == "postgres":
         where = {"containerKind": "schema", "container": "public"}
     else:
@@ -120,7 +140,7 @@ def compare_frequency(name, expected, actual):
     return problems
 
 
-def check(db, detail, expected):
+def check(db, detail, expected, refs):
     figures = {(r["column"], r["indicator"]): r for r in detail["results"]}
     problems = []
     rc = figures.get(("", "rowCount"))
@@ -131,7 +151,10 @@ def check(db, detail, expected):
         for key, want in e.items():
             if key in ("kind", "defaultValue"):
                 continue
-            if key in ("frequencyTable", "lowFrequencyTable"):
+            if key.startswith(("match:", "nomatch:")):
+                kind, name = key.split(":", 1)
+                key = f"{kind}:{refs[name]}"
+            if key.endswith("Table"):
                 got = detail["values"].get(column, {}).get(key)
                 if got is None:
                     problems.append(f"{column}.{key}: missing")
@@ -148,6 +171,30 @@ def check(db, detail, expected):
                 problems.append(f"{column}.{key}: {r['value']} expected {want}")
             checked += 1
     return checked, problems
+
+
+def drill(api, pid, detail, expected, refs):
+    """The rows behind a few figures: as many as the figure says (at most 100), and the right ones."""
+    problems = []
+    run = detail["run"]["id"]
+    email = expected["columns"]["email"]
+    cases = [
+        ({"column": "email", "kind": "null"}, email["nullCount"], lambda r: r is None),
+        ({"column": "email", "kind": "blank"}, email["blankCount"], lambda r: r is not None and r.strip(" ") == ""),
+        ({"column": "status", "kind": "default"}, expected["columns"]["status"]["defaultValueCount"], lambda r: r == "active"),
+        ({"column": "email", "kind": "nomatch", "pattern": refs["Email Address"]}, email["nomatch:Email Address"], None),
+        ({"column": "country", "kind": "value", "indicator": "frequencyTable", "value": "UK"}, 40, lambda r: r == "UK"),
+    ]
+    for body, count, ok in cases:
+        rows = api.call("POST", f"/api/projects/{pid}/runs/{run}/rows", body)
+        at = [c.lower() for c in rows["columns"]].index(body["column"])
+        want = min(count, 100)
+        if len(rows["rows"]) != want or rows["more"] != (count > 100):
+            problems.append(f"rows behind {body['column']} {body['kind']}: {len(rows['rows'])} rows, more {rows['more']}; expected {want}")
+        bad = [r[at] for r in rows["rows"] if ok and not ok(r[at])]
+        if bad:
+            problems.append(f"rows behind {body['column']} {body['kind']}: wrong values {bad[:3]}")
+    return problems
 
 
 def main():
@@ -173,6 +220,7 @@ def main():
     pid = project["id"]
     print(f"Project {PROJECT} ({pid}) on {args.url}")
 
+    refs = pattern_refs(api, pid, expected)
     failed = False
     for db in [d.strip() for d in args.databases.split(",") if d.strip()]:
         body = connection_body(db, args)
@@ -192,7 +240,7 @@ def main():
         q = f"kind={kind}&container={container}&table=customers"
         columns = api.call("GET", f"/api/projects/{pid}/connections/{conn['id']}/columns?{q}")
         indicators = api.call("GET", f"/api/indicators?flavour={urllib.request.quote(conn['flavour'])}")
-        body = analysis_body(db, conn["id"], columns, indicators, expected)
+        body = analysis_body(db, conn["id"], columns, indicators, expected, refs)
         analyses = {a["name"]: a for a in api.call("GET", f"/api/projects/{pid}/analyses")["analyses"]}
         if body["name"] in analyses:
             analysis = api.call("PUT", f"/api/projects/{pid}/analyses/{analyses[body['name']]['id']}", body)
@@ -211,7 +259,8 @@ def main():
         r = detail["run"]
         print(f"  {db}: run {r['id']} {r['status']} in {r['millis'] / 1000:.1f} s, {r['queriesTotal']} queries, score {r['score']:.1f} %"
               if r.get("score") is not None else f"  {db}: run {r['id']} {r['status']}: {r.get('message')}")
-        checked, problems = check(db, detail, expected)
+        checked, problems = check(db, detail, expected, refs)
+        problems += drill(api, pid, detail, expected, refs)
         if problems:
             failed = True
             print(f"  {db}: {len(problems)} of {checked} figures differ:")

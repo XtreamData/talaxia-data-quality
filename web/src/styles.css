@@ -267,3 +267,29 @@ code.sql .btn { margin-left: auto; flex: none; }
 .collist .sc.fair { color: var(--warn); }
 .collist .sc.poor { color: var(--err); }
 .split .bar { grid-template-columns: minmax(120px, 260px) minmax(0, 1fr) 80px; }
+/* 0.3.0: patterns, drill-down, history */
+.pcount { display: inline-block; min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 600; font-size: 12px; }
+.pchosen { display: flex; align-items: center; gap: 8px; }
+.pchosen .x { margin-left: auto; }
+.pmatch { display: grid; grid-template-columns: minmax(120px, 220px) minmax(0, 1fr) auto; gap: 10px; align-items: center; margin-bottom: 6px; }
+.pmatch .pill { overflow: hidden; text-overflow: ellipsis; }
+.pmatch .track { height: 10px; border-radius: 3px; background: var(--err-soft); overflow: hidden; }
+.pmatch .fill.ok { display: block; height: 100%; background: var(--ok); }
+button.drill { background: none; border: none; padding: 0; font: inherit; color: inherit; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+button.drill:hover { color: var(--accent); }
+button.drill.bad { color: var(--err); }
+.drill-rows { max-height: 420px; overflow: auto; }
+.drill-rows th.hit { color: var(--err); }
+.drill-rows td.hit { background: var(--err-soft); color: var(--err); }
+pre.sqlblock { font-family: var(--font-mono); font-size: 12px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; white-space: pre-wrap; word-break: break-word; margin: 6px 0 0; }
+td.better { color: var(--ok); font-weight: 600; }
+td.worse { color: var(--err); font-weight: 600; }
+.history { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+.lib { display: flex; min-height: 100%; }
+.lib-tree { width: 300px; flex: none; border-right: 1px solid var(--line); background: var(--panel); overflow: auto; }
+.lib-tree .tree-h { font-size: 11.5px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; padding: 10px 10px 4px; }
+.lib-tree .tree-folder { width: 100%; color: var(--ink); text-decoration: none; }
+.lib-tree .tree-folder .count, .lib-tree a .count { margin-left: auto; color: var(--faint); font-size: 12px; }
+.lib-tree .caret { width: 12px; color: var(--muted); }
+.tester { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+.tester textarea { width: 100%; }

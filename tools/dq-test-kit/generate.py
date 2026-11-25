@@ -17,6 +17,7 @@ import datetime as dt
 import json
 import math
 import random
+import re
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
@@ -24,6 +25,20 @@ HERE = Path(__file__).resolve().parent
 N = 10_000
 SEED = 2026_11_25
 FREQUENCY_VALUES = 20
+
+# pattern frequency: the tdq-studio-se mapping (PostgreSQL, MySQL and the generic SQL have the same one)
+PATTERN_FROM = "abcdefghijklmnopqrstuvwxyzçâêîôûéèùïöüABCDEFGHIJKLMNOPQRSTUVWXYZÇÂÊÎÔÛÉÈÙÏÖÜ0123456789"
+PATTERN_TO = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9999999999"
+SHAPE = {ord(a): b for a, b in zip(PATTERN_FROM, PATTERN_TO)}
+
+# patterns the kit checks: name, library (system, or the project pattern run.py makes), kind, expression, columns
+PATTERNS = [
+    ("Email Address", "system", "REGEX", r"^[a-zA-Z0-9._%-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,4}$", ["email"]),
+    ("Email Gmail from Google", "system", "SQL", "%@gmail.com", ["email"]),
+    ("Phone Number", "system", "REGEX", r"^([a-zA-Z,#/ \.\(\)\-\+\*]*[0-9]){7}[0-9a-zA-Z,#/ \.\(\)\-\+\*]*$", ["phone"]),
+    ("DE Postleitzahl (postal code)", "system", "REGEX", r"^[0-9]{5}$", ["postal_code"]),
+    ("ISO country code", "project", "REGEX", r"^[A-Z]{2}$", ["country"]),
+]
 
 rnd = random.Random(SEED)
 
@@ -334,8 +349,18 @@ def shown(v):
     return str(v)
 
 
+def tables(e, prefix, grouped):
+    """A frequency table and its low frequency table of values grouped by their shape or a part of the date."""
+    counts = {}
+    for v in grouped:
+        counts[v] = counts.get(v, 0) + 1
+    e[prefix + "FrequencyTable"] = [[v, c] for v, c in sorted(counts.items(), key=lambda kv: -kv[1])[:FREQUENCY_VALUES]]
+    e[prefix + "LowFrequencyTable"] = [[v, c] for v, c in sorted(counts.items(), key=lambda kv: kv[1])[:FREQUENCY_VALUES]]
+
+
 def expected(rows):
-    out = {"table": "customers", "rows": N, "frequencyValues": FREQUENCY_VALUES, "columns": {}}
+    out = {"table": "customers", "rows": N, "frequencyValues": FREQUENCY_VALUES, "columns": {},
+           "patterns": [{"name": n, "library": lib, "kind": k, "expression": x, "columns": c} for n, lib, k, x, c in PATTERNS]}
     for name, _, _, kind, default in COLUMNS:
         values = [text_of(r[name], kind, name) if kind == "TEXT" else r[name] for r in rows]
         e = {"kind": kind}
@@ -379,6 +404,34 @@ def expected(rows):
         ranked = sorted(counts.items(), key=lambda kv: -kv[1])
         e["frequencyTable"] = [[shown(v), c] for v, c in ranked[:FREQUENCY_VALUES]]
         e["lowFrequencyTable"] = [[shown(v), c] for v, c in sorted(counts.items(), key=lambda kv: kv[1])[:FREQUENCY_VALUES]]
+        if kind == "TEXT":
+            tables(e, "pattern", [None if v is None else v.translate(SHAPE) for v in values])
+        if kind == "DATE":
+            def part(v, p):
+                if v is None:
+                    return None
+                if p == "year":
+                    return f"{v.year:04d}"
+                if p == "quarter":
+                    return f"{v.year:04d}-Q{(v.month - 1) // 3 + 1}"
+                if p == "month":
+                    return f"{v.year:04d}-{v.month:02d}"
+                iy, iw, _ = v.isocalendar()
+                return f"{iy:04d}-W{iw:02d}"
+            for p in ("year", "quarter", "month", "week"):
+                tables(e, p, [part(v, p) for v in values])
+        for pname, _, pkind, expr, cols in PATTERNS:
+            if name not in cols:
+                continue
+            present = [v for v in values if v is not None and not blank(v)]
+            if pkind == "SQL":
+                rx = re.compile("^" + re.escape(expr).replace("%", ".*").replace("_", ".") + "$", re.S)
+                ok = sum(1 for v in present if rx.match(v))
+            else:
+                rx = re.compile(expr)
+                ok = sum(1 for v in present if rx.search(v))
+            e["match:" + pname] = ok
+            e["nomatch:" + pname] = len(present) - ok
         out["columns"][name] = e
     path = HERE / "expected/customers.json"
     path.parent.mkdir(parents=True, exist_ok=True)

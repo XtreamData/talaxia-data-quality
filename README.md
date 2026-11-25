@@ -19,7 +19,8 @@ indicators and patterns come from Talaxie Open Studio for Data Quality
 |---|---|---|
 | 0.1.0 | App, SQLite storage, sign-in, Administration (users, projects and roles, settings, backups, audit log), Explorer, connections (known databases and generic JDBC with a SQL flavour, Test connection, tables and columns), drivers from the studio | done |
 | 0.2.0 | Column analysis: editor, run, results; simple, text and summary statistics, value frequency; test kit on PostgreSQL and MySQL | done |
-| 0.3.0 | Pattern and date frequency, pattern matching and the pattern library; drill-down to rows; history and compare; CSV export; test kit on Oracle, SQL Server, Snowflake | next |
+| 0.3.0 | Pattern and date frequency, pattern matching and the pattern library; drill-down to rows; history and compare; test kit with patterns and drill-down | in progress |
+| later | CSV export; test kit on Oracle, SQL Server, Snowflake | not planned yet |
 
 ## Install with Docker Compose
 
@@ -84,6 +85,9 @@ indicators). Each column gets indicators by its type, in four groups, all read f
 | Text statistics | Minimal, maximal and average length, each also with blanks, with nulls, with both | text |
 | Summary statistics | Minimum, maximum, mean, median, lower and upper quartile, inter-quartile range, range, sum | numbers (minimum and maximum also dates) |
 | Value frequency | The most and the least frequent values, with their counts | all |
+| Pattern frequency | The most and the least frequent shapes of the values: letters as `a` and `A`, digits as `9` (`aaaa.aaaa999@aaaaa.aa`) | text |
+| Date frequency | Values per year, quarter (`2026-Q1`), month (`2026-03`) and ISO week (`2026-W09`), most and least frequent | dates |
+| Pattern matching | How many values (not null, not blank) match each pattern chosen for the column, and how many don't | text |
 
 The connection's SQL flavour picks each indicator's SQL: the flavour's own template, else the generic SQL. An indicator a
 flavour can't run is greyed in the grid, the reason on hover. Median and quartiles interpolate as `PERCENTILE_CONT`;
@@ -101,11 +105,32 @@ server (default 4; more wait their turn), one run per analysis at a time. Figure
 results fill in while the run goes on; **Stop** cancels the queries under way. A run ends *Succeeded*, *Failed* (with
 the database's message for each failed indicator; the other figures are kept) or *Stopped*.
 
-**Results:** the table's score, rows, queries, run time and weakest column, then a card per column: the simple
-statistics as tiles, text lengths, a box plot of the summary statistics, the top and least frequent values; each figure
-with the SQL that gave it. The **score** is the share of checked values that pass: a column is checked when its null
-count ran, and its values pass when not null and not blank. **History** lists every run, kept for *Keep runs for*
-(default 365 days).
+**Results:** the table's score, rows, queries, run time and weakest column; the table's columns on the left (name, type,
+score) and the column picked on the right: the simple statistics as tiles, text lengths, a box plot of the summary
+statistics, the patterns to match, the top and least frequent values, patterns and dates; each figure with the SQL that
+gave it. The **score** is the share of checked values that pass: a column is checked when its null count ran, and its
+values pass when not null, not blank and matching one of the column's patterns (they are alternatives).
+
+**Rows behind a figure** (Data Stewards and administrators): a click on a count (nulls, blanks, the default value,
+duplicates, unique values, a value, a pattern, a year, the values that don't match a pattern) shows the first 100 rows
+behind it, fetched live from the source with the run's analysis version and row filter, never stored, with the SQL used.
+The audit log records which rows were looked at, not their values.
+
+**History** lists every run, kept for *Keep runs for* (default 365 days); two runs picked are compared figure by
+figure, red where quality got worse, green where it got better.
+
+## Pattern library
+
+Explorer > Libraries > Patterns: the **85 system patterns** of tdq-studio-se (83 regular expressions and 2 SQL LIKE
+patterns, in the folders address, color, currency, customer, date, internet, number, phone and text), read-only, and
+each project's **own patterns**: new ones, or copies of system ones to fix (the Email Address pattern, for example,
+rejects top-level domains longer than 4 letters such as `.travel`). A pattern has a generic expression and may have one
+per database; *Try it* checks values as Data Quality does.
+
+Regular expressions run in the database for the flavours that have them (PostgreSQL with `~`, MySQL 8 with
+`REGEXP_LIKE`, Oracle, Snowflake ...): the library's template for the database's version. For the others (SQL Server,
+Db2, generic SQL ...) Data Quality reads the column's distinct values with their counts and checks them itself, with the
+Java expression (POSIX classes such as `[[:digit:]]` translated). SQL LIKE patterns always run in the database.
 
 Data Quality keeps figures, not data: one value per column and indicator, and the values of frequency tables.
 

@@ -37,6 +37,7 @@ public class RunService {
     private final Secrets secrets;
     private final Settings settings;
     private final Runner runner;
+    private final Patterns patterns;
     private final Map<Long, Runner.Stop> running = new ConcurrentHashMap<>();
     private final Map<Long, String> timedOut = new ConcurrentHashMap<>();
     private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(r -> {
@@ -45,7 +46,8 @@ public class RunService {
         return t;
     });
 
-    public RunService(Runs runs, Analyses analyses, Connections connections, Secrets secrets, Settings settings, Runner runner) {
+    public RunService(Runs runs, Analyses analyses, Connections connections, Secrets secrets, Settings settings, Runner runner, Patterns patterns) {
+        this.patterns = patterns;
         this.runs = runs;
         this.analyses = analyses;
         this.connections = connections;
@@ -113,8 +115,12 @@ public class RunService {
                 timedOut.putIfAbsent(r.id(), "limit");
                 stop.stop();
             }, minutes, TimeUnit.MINUTES);
+            Map<String, Patterns.Pattern> used = new java.util.LinkedHashMap<>();
+            for (Analyses.ColumnDef col : d.columns()) {
+                for (String ref : col.patternRefs()) patterns.find(a.projectId(), ref).ifPresent(p -> used.put(ref, p));
+            }
             Runner.Job job = new Runner.Job(r.id(), target, c.flavour(), a.containerKind(), a.container(), a.table(), d,
-                    Math.max(1, settings.number("queriesPerAnalysis")), Math.max(1, settings.number("queryTimeoutMinutes")) * 60);
+                    Math.max(1, settings.number("queriesPerAnalysis")), Math.max(1, settings.number("queryTimeoutMinutes")) * 60, used);
             runner.run(job, new Runner.Listener() {
                 @Override
                 public void started(String product, int queries) {
@@ -163,14 +169,25 @@ public class RunService {
 
     /**
      * The score: the share of checked values that pass, in percent. A column is checked when its null count ran: its
-     * values pass when not null and (text, with blank count) not blank. "" is the table's score.
+     * values pass when not null, (text, with blank count) not blank, and match one of the column's patterns: a column's
+     * patterns are alternatives (a national or an international phone number), so the values that match none are counted
+     * as those of the pattern most values match. "" is the table's score.
      */
     public static Map<String, Double> scores(Long rows, List<Runs.Result> results) {
         Map<String, Double> out = new LinkedHashMap<>();
         if (rows == null || rows <= 0) return out;
         Map<String, long[]> bad = new LinkedHashMap<>();
+        Map<String, Long> noMatch = new LinkedHashMap<>();
         for (Runs.Result r : results) {
             if (!r.ok() || r.value() == null) continue;
+            if (r.indicator().startsWith("nomatch:")) {
+                try {
+                    noMatch.merge(r.column(), Long.parseLong(r.value()), Math::min);
+                } catch (NumberFormatException e) {
+                    // not a count
+                }
+                continue;
+            }
             if (r.indicator().equals("nullCount") || r.indicator().equals("blankCount")) {
                 long n;
                 try {
@@ -187,7 +204,7 @@ public class RunService {
         long checked = 0;
         for (Map.Entry<String, long[]> e : bad.entrySet()) {
             if (e.getValue()[1] == 0) continue; // no null count: not checked
-            long p = Math.max(0, rows - e.getValue()[0]);
+            long p = Math.max(0, rows - e.getValue()[0] - noMatch.getOrDefault(e.getKey(), 0L));
             out.put(e.getKey(), 100.0 * p / rows);
             pass += p;
             checked += rows;

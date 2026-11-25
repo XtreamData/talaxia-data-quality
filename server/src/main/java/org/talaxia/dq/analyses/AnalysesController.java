@@ -38,6 +38,7 @@ import org.talaxia.dq.settings.Settings;
  * GET    /api/projects/{p}/analyses/{id}/runs           its runs, newest first
  * GET    /api/projects/{p}/runs/{run}                   a run: progress, figures, frequency values, scores
  * POST   /api/projects/{p}/runs/{run}/stop
+ * POST   /api/projects/{p}/runs/{run}/rows {Drill.Request}   the first 100 rows behind a figure (Data Stewards), fetched live
  * </pre>
  */
 @RestController
@@ -85,9 +86,13 @@ public class AnalysesController {
     private final Connections connections;
     private final Settings settings;
     private final Audit audit;
+    private final Patterns patterns;
+    private final Drill drill;
 
     public AnalysesController(ProjectAccess access, Analyses analyses, Runs runs, RunService service, Connections connections, Settings settings,
-            Audit audit) {
+            Audit audit, Patterns patterns, Drill drill) {
+        this.patterns = patterns;
+        this.drill = drill;
         this.access = access;
         this.analyses = analyses;
         this.runs = runs;
@@ -113,6 +118,8 @@ public class AnalysesController {
         out.put("groups", groups);
         out.put("defaults", Indicators.DEFAULTS);
         out.put("frequencyValues", settings.number("frequencyValues"));
+        // regular expressions: matched in the database, or (false) by Data Quality on the column's distinct values
+        out.put("regexInDatabase", LocalRunner.inDatabase(flavour, null));
         return out;
     }
 
@@ -242,6 +249,25 @@ public class AnalysesController {
         return RunView.of(after);
     }
 
+    @PostMapping("/api/projects/{projectId}/runs/{runId}/rows")
+    public Drill.Rows rows(@PathVariable long projectId, @PathVariable long runId, @RequestBody Drill.Request body, Principal principal) {
+        access.steward(projectId, principal);
+        Runs.Run r = run(projectId, runId);
+        Analyses.Analysis a = analysis(projectId, r.analysisId());
+        Analyses.Definition d = analyses.version(a.id(), r.version()).orElse(a.definition());
+        Drill.Rows rows = drill.rows(a, d, body);
+        // which rows were looked at, never their values
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("run", runId);
+        details.put("column", body.column());
+        details.put("kind", body.kind());
+        if (body.indicator() != null) details.put("indicator", body.indicator());
+        if (body.pattern() != null) details.put("pattern", body.pattern());
+        details.put("rows", rows.rows().size());
+        audit.record("rows.viewed", target(a), details);
+        return rows;
+    }
+
     // ---------------------------------------------------------------------------------------------------------- helpers
 
     private Analyses.Body clean(long projectId, Analyses.Body b) {
@@ -255,6 +281,13 @@ public class AnalysesController {
         if (!"none".equals(kind) && container == null) throw new IllegalArgumentException("Choose a schema.");
         String table = Analyses.trim(b.table());
         if (table == null) throw new IllegalArgumentException("Choose a table.");
+        if (b.columns() != null) {
+            for (Analyses.ColumnDef c : b.columns()) {
+                for (String ref : c.patternRefs()) {
+                    if (patterns.find(projectId, ref).isEmpty()) throw new IllegalArgumentException("There is no pattern " + ref + " in the library.");
+                }
+            }
+        }
         return new Analyses.Body(name, folder, b.connectionId(), kind, "none".equals(kind) ? null : container, table, b.columns(), b.rowFilter(),
                 b.frequencyValues());
     }
