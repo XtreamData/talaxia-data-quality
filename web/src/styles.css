@@ -202,7 +202,7 @@ table.list td.wrap { white-space: normal; }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr)); gap: 14px; align-items: start; }
 .ccard { padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
 .ccard-head { display: flex; align-items: baseline; gap: 8px; }
-.mtiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.mtiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 8px; }
 .mtile { background: var(--panel-2); border-radius: 8px; padding: 8px 10px; }
 .mtile .k { font-size: 12px; color: var(--muted); }
 .mtile .v { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
@@ -252,3 +252,18 @@ code.sql .btn { margin-left: auto; flex: none; }
 .field { display: grid; gap: 4px; margin-bottom: 10px; font-size: 12.5px; color: var(--muted); }
 .mtile.wide { grid-column: span 2; }
 .mtile.wide .v { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* results: the table's columns on the left, the one picked on the right */
+.split { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 14px; align-items: start; }
+.collist { position: sticky; top: 0; max-height: calc(100vh - 140px); overflow: auto; }
+.collist-head { padding: 10px 14px; font-weight: 600; border-bottom: 1px solid var(--line); background: var(--panel-2); border-radius: 10px 10px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.collist ul { list-style: none; margin: 0; padding: 4px; }
+.collist button { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 8px; text-align: left; background: none; border: none; padding: 6px 10px; border-radius: 6px; font: inherit; color: var(--ink); cursor: pointer; }
+.collist button:hover { background: var(--panel-2); }
+.collist button.sel { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+.collist .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.collist .type { grid-column: 1; grid-row: 2; }
+.collist .sc { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+.collist .sc.good { color: var(--ok); }
+.collist .sc.fair { color: var(--warn); }
+.collist .sc.poor { color: var(--err); }
+.split .bar { grid-template-columns: minmax(120px, 260px) minmax(0, 1fr) 80px; }

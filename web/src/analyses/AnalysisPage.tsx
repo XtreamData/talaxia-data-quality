@@ -224,7 +224,7 @@ export function AnalysisPage({
         <>
           {detail && active && <Progress run={detail.run} canStop={steward} onStop={stop} />}
           {detail ? (
-            <ResultsView detail={detail} labels={labels} />
+            <ResultsView detail={detail} labels={labels} table={`${a.container ? a.container + "." : ""}${a.table}`} />
           ) : (
             runs && (
               <div className="card empty">
