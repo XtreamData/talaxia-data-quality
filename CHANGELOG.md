@@ -3,6 +3,11 @@
 What changed in each version of Talaxia Data Quality. Versions follow semantic versioning: the middle number grows with
 new features, the last with fixes only. Each version is a Git tag (`v0.1.0`); `scripts/update.sh 0.1.0` installs it.
 
+## Unreleased
+
+- CI builds both Docker images as an install does (`docker compose build`), starts them together and checks that the
+  server answers through the web app and that both report the version in `VERSION`.
+
 ## 0.3.0 (2026-11-25)
 
 Patterns, dates, the rows behind a figure, and comparing runs.
