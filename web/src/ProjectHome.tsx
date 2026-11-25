@@ -124,16 +124,16 @@ export function ProjectHome({ project, onNewAnalysis }: { project: MyProject; on
               <tbody>
                 {rows.map((a) => (
                   <tr key={a.id}>
-                    <td>
+                    <td className="wrap">
                       <a href={href({ page: "analysis", project: project.id, analysis: a.id, tab: "results" })}>
                         <b>{a.name}</b>
                       </a>
                       {a.folder && <div className="faint small">{a.folder}</div>}
                     </td>
-                    <td>
+                    <td className="wrap">
                       <span className="mono">{a.connectionName}</span> {a.connectionLabel && <span className="pill">{a.connectionLabel}</span>}
                     </td>
-                    <td className="mono">
+                    <td className="mono wrap">
                       {a.container ? `${a.container}.` : ""}
                       {a.table}
                     </td>

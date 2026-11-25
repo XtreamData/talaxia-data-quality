@@ -183,8 +183,8 @@ table.list td.wrap { white-space: normal; }
 .tabs a.on { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
 .savebar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 8px; background: var(--accent-soft); }
 .savebar .grow { flex: 1; }
-.squares { display: inline-flex; gap: 3px; }
-.sq { width: 10px; height: 10px; border-radius: 2px; display: inline-block; background: var(--line); }
+.squares { display: inline-flex; gap: 2px; }
+.sq { width: 9px; height: 9px; border-radius: 2px; display: inline-block; background: var(--line); }
 .sq.slot { background: var(--panel-2); border: 1px solid var(--line); }
 .sq.succeeded { background: var(--ok); }
 .sq.failed { background: var(--err); }
