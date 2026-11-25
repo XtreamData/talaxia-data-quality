@@ -3,7 +3,7 @@
 What changed in each version of Talaxia Data Quality. Versions follow semantic versioning: the middle number grows with
 new features, the last with fixes only. Each version is a Git tag (`v0.1.0`); `scripts/update.sh 0.1.0` installs it.
 
-## Unreleased
+## 0.2.0 (2026-11-25)
 
 Column analysis: profiling the columns of a table.
 
