@@ -1,0 +1,78 @@
+# Data Quality test kit
+
+A sample table to profile, on PostgreSQL and MySQL, and a script that profiles it through Data Quality and checks every
+figure. Use it to try Data Quality, and to check a release: the figures must not change.
+
+## The sample table: `customers`
+
+10,000 customers in 14 columns, made by `generate.py` from a fixed seed (the same rows every time), with faults planted
+on purpose:
+
+| Column | Type | Planted |
+|---|---|---|
+| `customer_id` | integer, key | none: every value unique |
+| `first_name` | text | 50 nulls; names with å, ö, ø, ü |
+| `last_name` | text, not null | 40 values with leading or trailing spaces |
+| `email` | text | 212 nulls, 38 blanks (`''`, `' '`, `'   '`), 300 rows reusing another row's address, 120 badly formed (`name(at)x.com`, `name@x`, `@x.com`, `a@@x.com`, a space before `@`, all capitals); one domain is `.travel` |
+| `phone` | text | 1,020 nulls, 64 blanks, five formats (`+46 70 123 45 67`, `070-123 45 67`, `(070) 123-4567` ...), 80 that are no phone number (`n/a`, `123`, `070-ABC 12 34`) |
+| `birth_date` | date | 540 nulls, 96 at the placeholder `1900-01-01`, 24 in the future (2027, `2031-05-14`) |
+| `country` | char(2) | 330 nulls; `UK` (not an ISO code) 40, `se` in lower case 25, `XX` 10 |
+| `city` | text | 578 nulls |
+| `postal_code` | text | 300 nulls, 90 odd ones (`ABC`, `N/A`, `114 55 Stockholm`) |
+| `annual_spend` | decimal(12,2) | 124 nulls, 30 zeros, one negative (`-120.00`), one far above the rest (`48,900.00`) |
+| `loyalty_points` | integer, default 0 | 1,800 at the default 0 |
+| `credit_limit` | text | numbers kept as text: 400 nulls, 25 blanks, 210 not numbers (`5,000`, `10 000`, `5000 SEK`, `n/a`, `1e4`) |
+| `status` | text, default `active` | values that differ by case (`Active`, `ACTIVE`: 70) or a trailing space (`active `: 18) |
+| `created_at` | timestamp | none |
+
+`expected/customers.json` holds every figure Data Quality's indicators must give for every column: counts, lengths,
+minimum, maximum, mean, median, quartiles, and the top and bottom 20 values. They are computed by `generate.py` from the
+rows, following the SQL of the indicator library: for example `NULL` counts as one value for distinct, unique and
+duplicate counts, as `SELECT DISTINCT` and `GROUP BY` do.
+
+The MySQL table uses the collation `utf8mb4_0900_bin`, so MySQL compares text as PostgreSQL does and both give the same
+figures. With MySQL's default collation, `Active`, `ACTIVE` and `active` would count as one value.
+
+## Start the sample databases
+
+They join the studio's Docker network, so the studio must be installed:
+
+```
+cd ~/talaxia-data-quality/tools/dq-test-kit
+docker compose up -d
+```
+
+- PostgreSQL 16: `dq-samples-postgres:5432` on the `talaxia` network (from the server: `127.0.0.1:55432`)
+- MySQL 8.4: `dq-samples-mysql:3306` (from the server: `127.0.0.1:53306`)
+- database `samples`, read-only user `dq_reader`, password `dq_reader`
+
+In Data Quality, a connection to either is a *Known database* with host `dq-samples-postgres` (or `dq-samples-mysql`),
+database `samples`, user `dq_reader`. `docker compose down -v` removes them and their data.
+
+## Run the kit
+
+```
+python3 run.py --password '<the Data Quality admin password>'
+```
+
+It signs in to Data Quality (`--url`, default `http://localhost:8090`), makes the project *DQ test kit* (or reuses it),
+a connection to each database, an analysis *Customers on postgres* / *Customers on mysql* of all 14 columns with every
+indicator that applies, runs them and compares the figures:
+
+```
+Project DQ test kit (1) on http://localhost:8090
+  postgres: PostgreSQL 16.15
+  postgres: run 3 SUCCEEDED in 0.6 s, 229 queries, score 97.4 %
+  postgres: all 234 figures match
+  mysql: MySQL 8.0.46
+  mysql: run 4 SUCCEEDED in 0.9 s, 229 queries, score 97.4 %
+  mysql: all 234 figures match
+```
+
+It exits with 1 when a figure differs and lists them. `--databases postgres` runs one only; `--pg-host`, `--pg-port`,
+`--mysql-host`, `--mysql-port` point to other copies of the table.
+
+## Change the table
+
+Edit `generate.py`, run it (`python3 generate.py`), and commit the files it writes (`sql/` and `expected/`). Then load
+the databases again (`docker compose down -v && docker compose up -d`).

@@ -1,0 +1,572 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  api,
+  duration,
+  fullDate,
+  num,
+  pct,
+  shortDate,
+  type AnalysisBody,
+  type AnalysisView,
+  type Column,
+  type ColumnDef,
+  type IndicatorCatalog,
+  type MyProject,
+  type RunDetail,
+  type RunView,
+} from "../api";
+import { Confirm, Dialog } from "../Dialog";
+import { go, href, type AnalysisTab } from "../route";
+import { IndicatorGrid, queryCount } from "./IndicatorGrid";
+import { ColumnPicker, FolderInput, toDef } from "./NewAnalysisDialog";
+import { Progress, ResultsView, RunBadge, STATUS_LABEL } from "./Results";
+
+export function changed() {
+  window.dispatchEvent(new Event("dq-analyses-changed"));
+}
+
+function body(a: AnalysisView, patch: Partial<AnalysisBody> = {}): AnalysisBody {
+  return {
+    name: a.name,
+    folder: a.folder,
+    connectionId: a.connectionId,
+    containerKind: a.containerKind,
+    container: a.container,
+    table: a.table,
+    columns: a.definition.columns,
+    rowFilter: a.definition.rowFilter,
+    frequencyValues: a.definition.frequencyValues,
+    ...patch,
+  };
+}
+
+const TABS: [AnalysisTab, string][] = [
+  ["results", "Results"],
+  ["source", "Source and columns"],
+  ["indicators", "Indicators"],
+  ["options", "Options"],
+  ["history", "History"],
+];
+
+/** An analysis: its results (the last run, or the one picked), its source, indicators, options and history; Run. */
+export function AnalysisPage({
+  project,
+  analysisId,
+  tab,
+  runId,
+  folders,
+}: {
+  project: MyProject;
+  analysisId: number;
+  tab: AnalysisTab;
+  runId?: number;
+  folders: string[];
+}) {
+  const steward = project.role !== "VIEWER";
+  const [a, setA] = useState<AnalysisView | null>(null);
+  const [runs, setRuns] = useState<RunView[] | null>(null);
+  const [detail, setDetail] = useState<RunDetail | null>(null);
+  const [catalog, setCatalog] = useState<IndicatorCatalog | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const [x, r] = await Promise.all([api.analysis(project.id, analysisId), api.runs(project.id, analysisId)]);
+      setA(x);
+      setRuns(r);
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }, [project.id, analysisId]);
+
+  useEffect(() => {
+    setA(null);
+    setRuns(null);
+    setDetail(null);
+    load();
+  }, [load]);
+  useEffect(() => {
+    if (a?.flavour) api.indicators(a.flavour).then(setCatalog).catch(() => undefined);
+  }, [a?.flavour]);
+
+  // the run shown: the one in the address, else the newest
+  const shownRun = runId ?? runs?.[0]?.id;
+  const loadRun = useCallback(async () => {
+    if (!shownRun) {
+      setDetail(null);
+      return;
+    }
+    try {
+      setDetail(await api.run(project.id, shownRun));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }, [project.id, shownRun]);
+  useEffect(() => {
+    loadRun();
+  }, [loadRun]);
+
+  // while a run goes on: refresh every second
+  const active = detail && (detail.run.status === "QUEUED" || detail.run.status === "RUNNING");
+  useEffect(() => {
+    if (!active) return;
+    const t = window.setInterval(async () => {
+      const d = await api.run(project.id, detail.run.id).catch(() => null);
+      if (!d) return;
+      setDetail(d);
+      if (d.run.status !== "QUEUED" && d.run.status !== "RUNNING") {
+        load();
+        changed();
+      }
+    }, 1000);
+    return () => window.clearInterval(t);
+  }, [active, project.id, detail?.run.id, load]);
+
+  const labels = useMemo(() => {
+    const m: Record<string, string> = { rowCount: "Row count" };
+    catalog?.groups.forEach((g) => g.indicators.forEach((i) => (m[i.id] = i.label)));
+    return m;
+  }, [catalog]);
+
+  const run = async () => {
+    if (!a) return;
+    setError(null);
+    try {
+      const r = await api.runAnalysis(project.id, a.id);
+      await load();
+      changed();
+      go({ page: "analysis", project: project.id, analysis: a.id, tab: "results", run: r.id });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const stop = async () => {
+    if (!detail) return;
+    await api.stopRun(project.id, detail.run.id).catch((e) => setError(e.message));
+    loadRun();
+  };
+
+  const save = async (patch: Partial<AnalysisBody>, message: string) => {
+    if (!a) return false;
+    try {
+      const x = await api.updateAnalysis(project.id, a.id, body(a, patch));
+      setA(x);
+      setNotice(`${message} Version ${x.version}.`);
+      setError(null);
+      changed();
+      return true;
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      return false;
+    }
+  };
+
+  if (error && !a) return <div className="page"><div className="error">{error}</div></div>;
+  if (!a) return null;
+  const running = a.activeRun ?? (active ? detail?.run : undefined);
+
+  return (
+    <div className="page">
+      <div className="page-head">
+        <div>
+          <div className="muted small">
+            <a href={href({ page: "home", project: project.id })}>Analyses</a>
+            {a.folder && ` › ${a.folder.split("/").join(" › ")}`} ›
+          </div>
+          <h1>{a.name}</h1>
+          <div className="muted small" style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+            <span className="mono">{a.connectionName}</span> {a.connectionLabel && <span className="pill">{a.connectionLabel}</span>} ·
+            <span className="mono">
+              {a.container ? `${a.container}.` : ""}
+              {a.table}
+            </span>
+            · {a.definition.columns.length} columns · version {a.version}, changed by {a.updatedBy} <span title={fullDate(a.updatedAt)}>{shortDate(a.updatedAt)}</span>
+          </div>
+        </div>
+        <div className="actions">
+          {runs && runs.length > 0 && (
+            <label className="small muted" style={{ display: "flex", gap: 6, alignItems: "center" }}>
+              Run
+              <select
+                value={shownRun ?? ""}
+                onChange={(e) => go({ page: "analysis", project: project.id, analysis: a.id, tab: "results", run: Number(e.target.value) })}
+              >
+                {runs.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {shortDate(r.startedAt ?? r.queuedAt)} · {STATUS_LABEL[r.status]}
+                    {r.millis !== undefined && r.status !== "QUEUED" ? ` · ${duration(r.millis)}` : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {steward && (
+            <button className="btn primary" onClick={run} disabled={!!running} title={running ? "One run at a time" : undefined}>
+              ▶ {running ? "Running…" : "Run"}
+            </button>
+          )}
+        </div>
+      </div>
+      <nav className="tabs" aria-label="Analysis">
+        {TABS.map(([t, label]) => (
+          <a key={t} href={href({ page: "analysis", project: project.id, analysis: a.id, tab: t })} className={t === tab ? "on" : ""} aria-current={t === tab ? "page" : undefined}>
+            {t === "history" && runs ? `${label} · ${runs.length} run${runs.length === 1 ? "" : "s"}` : label}
+          </a>
+        ))}
+      </nav>
+      {error && <div className="error">{error}</div>}
+      {notice && tab !== "results" && tab !== "history" && <div className="okbox">✓ {notice}</div>}
+
+      {tab === "results" && (
+        <>
+          {detail && active && <Progress run={detail.run} canStop={steward} onStop={stop} />}
+          {detail ? (
+            <ResultsView detail={detail} labels={labels} />
+          ) : (
+            runs && (
+              <div className="card empty">
+                <h2>Not run yet</h2>
+                <p>
+                  {steward
+                    ? `Run sends about ${queryCount(a.definition.columns, catalog)} queries to ${a.connectionName}; the figures fill in as they come.`
+                    : "A Data Steward runs it; its results show here."}
+                </p>
+                {steward && (
+                  <button className="btn primary" onClick={run}>
+                    ▶ Run
+                  </button>
+                )}
+              </div>
+            )
+          )}
+        </>
+      )}
+      {tab === "source" && <SourceTab a={a} project={project} steward={steward} catalog={catalog} onSave={save} />}
+      {tab === "indicators" && catalog && <IndicatorsTab a={a} catalog={catalog} steward={steward} onSave={save} />}
+      {tab === "options" && <OptionsTab a={a} project={project} steward={steward} folders={folders} onSave={save} onChanged={setA} />}
+      {tab === "history" && runs && <HistoryTab project={project} a={a} runs={runs} />}
+    </div>
+  );
+}
+
+function SaveBar({ dirty, onSave, onDiscard, note }: { dirty: boolean; onSave: () => void; onDiscard: () => void; note?: string }) {
+  if (!dirty) return null;
+  return (
+    <div className="savebar">
+      <span className="small">{note ?? "Unsaved changes."} Saving makes a new version; past runs keep showing what they ran.</span>
+      <span className="grow" />
+      <button className="btn" onClick={onDiscard}>
+        Discard
+      </button>
+      <button className="btn primary" onClick={onSave}>
+        Save
+      </button>
+    </div>
+  );
+}
+
+function SourceTab({ a, project, steward, catalog, onSave }: {
+  a: AnalysisView;
+  project: MyProject;
+  steward: boolean;
+  catalog: IndicatorCatalog | null;
+  onSave: (p: Partial<AnalysisBody>, m: string) => Promise<boolean>;
+}) {
+  const [picking, setPicking] = useState(false);
+  const [tableColumns, setTableColumns] = useState<Column[] | null>(null);
+  const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const [error, setError] = useState<string | null>(null);
+
+  const open = async () => {
+    setError(null);
+    try {
+      const cols = await api.columns(project.id, a.connectionId, a.containerKind, a.container ?? "", a.table);
+      setTableColumns(cols);
+      setChosen(new Set(a.definition.columns.map((c) => c.name)));
+      setPicking(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const apply = async () => {
+    if (!tableColumns || !catalog) return;
+    const kept = new Map(a.definition.columns.map((c) => [c.name, c]));
+    const columns = tableColumns.filter((c) => chosen.has(c.name)).map((c) => kept.get(c.name) ?? toDef(c, catalog));
+    if (await onSave({ columns }, "Columns saved.")) setPicking(false);
+  };
+
+  return (
+    <>
+      {error && <div className="error">{error}</div>}
+      <section className="card pad">
+        <div className="form" style={{ gridTemplateColumns: "150px minmax(0, 1fr)" }}>
+          <label>Connection</label>
+          <span>
+            <span className="mono">{a.connectionName}</span> {a.connectionLabel && <span className="pill">{a.connectionLabel}</span>}{" "}
+            <span className="muted small">{a.flavourLabel}</span>
+          </span>
+          <label>{a.containerKind === "catalog" ? "Database" : "Schema"}</label>
+          <span className="mono">{a.container ?? "—"}</span>
+          <label>Table</label>
+          <span className="mono">{a.table}</span>
+        </div>
+      </section>
+      <section className="card">
+        <div className="page-head" style={{ padding: "12px 14px" }}>
+          <h2>Columns · {a.definition.columns.length}</h2>
+          {steward && (
+            <div className="actions">
+              <button className="btn small" onClick={open}>
+                Change columns…
+              </button>
+            </div>
+          )}
+        </div>
+        <table className="list">
+          <thead>
+            <tr>
+              <th>Column</th>
+              <th>Type</th>
+              <th>Holds</th>
+              <th>Nulls</th>
+              <th className="num">Indicators</th>
+              <th>Default value</th>
+              <th>Counts only</th>
+            </tr>
+          </thead>
+          <tbody>
+            {a.definition.columns.map((c: ColumnDef) => (
+              <tr key={c.name}>
+                <td className="mono">
+                  <b>{c.name}</b>
+                </td>
+                <td className="mono small">{c.type}</td>
+                <td className="small">{c.kind.toLowerCase()}</td>
+                <td className="small">{c.nullable === false ? "not null" : "nullable"}</td>
+                <td className="num">{c.indicators.length}</td>
+                <td className="mono small">{c.defaultValue ?? <span className="faint">—</span>}</td>
+                <td>{c.countsOnly ? "yes" : <span className="faint">no</span>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+      {picking && tableColumns && (
+        <Dialog
+          title="Columns to profile"
+          sub={`${a.container ? a.container + "." : ""}${a.table}`}
+          width={760}
+          onClose={() => setPicking(false)}
+          foot={
+            <>
+              <span className="muted small">New columns get the defaults for their type; the others keep their indicators.</span>
+              <span className="grow" />
+              <button className="btn" onClick={() => setPicking(false)}>
+                Cancel
+              </button>
+              <button className="btn primary" disabled={chosen.size === 0} onClick={apply}>
+                Save
+              </button>
+            </>
+          }
+        >
+          <ColumnPicker columns={tableColumns} chosen={chosen} onChange={setChosen} />
+        </Dialog>
+      )}
+    </>
+  );
+}
+
+function IndicatorsTab({ a, catalog, steward, onSave }: {
+  a: AnalysisView;
+  catalog: IndicatorCatalog;
+  steward: boolean;
+  onSave: (p: Partial<AnalysisBody>, m: string) => Promise<boolean>;
+}) {
+  const [cols, setCols] = useState<ColumnDef[]>(a.definition.columns);
+  useEffect(() => setCols(a.definition.columns), [a]);
+  const dirty = JSON.stringify(cols) !== JSON.stringify(a.definition.columns);
+  return (
+    <>
+      <SaveBar dirty={dirty} onSave={() => onSave({ columns: cols }, "Indicators saved.")} onDiscard={() => setCols(a.definition.columns)} />
+      <section className="card pad">
+        <IndicatorGrid columns={cols} catalog={catalog} onChange={setCols} readOnly={!steward} />
+        <div className="note" style={{ marginTop: 8 }}>
+          About {queryCount(cols, catalog)} queries per run. Greyed: the connection's SQL flavour ({a.flavourLabel}) can't run it, the reason on hover.
+        </div>
+      </section>
+    </>
+  );
+}
+
+function OptionsTab({ a, project, steward, folders, onSave, onChanged }: {
+  a: AnalysisView;
+  project: MyProject;
+  steward: boolean;
+  folders: string[];
+  onSave: (p: Partial<AnalysisBody>, m: string) => Promise<boolean>;
+  onChanged: (a: AnalysisView) => void;
+}) {
+  const [name, setName] = useState(a.name);
+  const [folder, setFolder] = useState(a.folder);
+  const [filter, setFilter] = useState(a.definition.rowFilter ?? "");
+  const [values, setValues] = useState(String(a.definition.frequencyValues));
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    setName(a.name);
+    setFolder(a.folder);
+    setFilter(a.definition.rowFilter ?? "");
+    setValues(String(a.definition.frequencyValues));
+  }, [a]);
+
+  const moved = name !== a.name || folder !== a.folder;
+  const content = filter !== (a.definition.rowFilter ?? "") || values !== String(a.definition.frequencyValues);
+
+  const saveAll = async () => {
+    setError(null);
+    if (content) {
+      await onSave({ name, folder, rowFilter: filter || null, frequencyValues: Number(values) }, "Options saved.");
+    } else if (moved) {
+      try {
+        onChanged(await api.moveAnalysis(project.id, a.id, { name, folder }));
+        changed();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
+    }
+  };
+
+  const duplicate = async () => {
+    try {
+      const copy = await api.duplicateAnalysis(project.id, a.id);
+      changed();
+      go({ page: "analysis", project: project.id, analysis: copy.id, tab: "options" });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  return (
+    <>
+      <SaveBar
+        dirty={moved || content}
+        note={content ? "Unsaved changes." : "Name or folder changed (no new version)."}
+        onSave={saveAll}
+        onDiscard={() => {
+          setName(a.name);
+          setFolder(a.folder);
+          setFilter(a.definition.rowFilter ?? "");
+          setValues(String(a.definition.frequencyValues));
+        }}
+      />
+      {error && <div className="error">{error}</div>}
+      <section className="card pad">
+        <div className="form">
+          <label htmlFor="o-name">Name</label>
+          <input id="o-name" value={name} disabled={!steward} onChange={(e) => setName(e.target.value)} />
+          <label htmlFor="o-folder">Folder</label>
+          <span className="row">
+            <FolderInput id="o-folder" value={folder} folders={folders} onChange={setFolder} />
+            <span className="note">names separated by /, for subfolders</span>
+          </span>
+          <label htmlFor="o-filter">Row filter</label>
+          <span>
+            <span className="row">
+              <span className="mono muted">WHERE</span>
+              <input id="o-filter" className="mono" style={{ flex: 1 }} value={filter} disabled={!steward} placeholder="all rows" onChange={(e) => setFilter(e.target.value)} />
+            </span>
+            <span className="note">One SQL condition in the database's own SQL, such as country = 'SE' AND created_at &gt;= '2026-01-01'.</span>
+          </span>
+          <label htmlFor="o-values">Values kept</label>
+          <span className="row">
+            <input id="o-values" type="number" min={5} max={1000} style={{ width: 100 }} value={values} disabled={!steward} onChange={(e) => setValues(e.target.value)} />
+            <span className="note">per frequency table (top values and least frequent). Counts only is set per column, in Indicators.</span>
+          </span>
+        </div>
+      </section>
+      {steward && (
+        <section className="card pad" style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <span className="muted small">Created by {a.createdBy} {shortDate(a.createdAt)}.</span>
+          <span style={{ flex: 1 }} />
+          <button className="btn" onClick={duplicate}>
+            Duplicate
+          </button>
+          <button className="btn danger" onClick={() => setDeleting(true)}>
+            Delete…
+          </button>
+        </section>
+      )}
+      {deleting && (
+        <Confirm
+          title="Delete the analysis?"
+          text={
+            <>
+              <b>{a.name}</b> and all its runs and results are deleted. This can't be undone.
+            </>
+          }
+          action="Delete"
+          danger
+          onClose={() => setDeleting(false)}
+          onConfirm={async () => {
+            try {
+              await api.deleteAnalysis(project.id, a.id);
+              changed();
+              go({ page: "home", project: project.id });
+            } catch (e) {
+              setError(e instanceof Error ? e.message : String(e));
+            }
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function HistoryTab({ project, a, runs }: { project: MyProject; a: AnalysisView; runs: RunView[] }) {
+  if (!runs.length) return <div className="card empty">No runs yet.</div>;
+  return (
+    <section className="card">
+      <table className="list">
+        <thead>
+          <tr>
+            <th>Started</th>
+            <th>Status</th>
+            <th>By</th>
+            <th className="num">Version</th>
+            <th className="num">Rows</th>
+            <th className="num">Score</th>
+            <th className="num">Queries</th>
+            <th className="num">Run time</th>
+          </tr>
+        </thead>
+        <tbody>
+          {runs.map((r) => (
+            <tr key={r.id} className="click" onClick={() => go({ page: "analysis", project: project.id, analysis: a.id, tab: "results", run: r.id })}>
+              <td title={fullDate(r.startedAt ?? r.queuedAt)}>{shortDate(r.startedAt ?? r.queuedAt)}</td>
+              <td>
+                <RunBadge run={r} />
+              </td>
+              <td>{r.startedBy}</td>
+              <td className="num">{r.version}</td>
+              <td className="num">{num(r.rowCount)}</td>
+              <td className="num">{pct(r.score)}</td>
+              <td className="num">
+                {r.queriesDone}
+                {r.queriesFailed ? <span className="bad"> ({r.queriesFailed} failed)</span> : ""}
+              </td>
+              <td className="num">{duration(r.millis)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="note" style={{ padding: "8px 14px 12px" }}>
+        Runs are kept for Administration › Settings, keep runs for. Comparing two runs comes in Data Quality 0.3.0.
+      </div>
+    </section>
+  );
+}

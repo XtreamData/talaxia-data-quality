@@ -37,3 +37,10 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  test-kit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # the sample table and its expected figures are made by generate.py: the committed files must be what it makes
+      - run: python3 tools/dq-test-kit/generate.py && git diff --exit-code -- tools/dq-test-kit

@@ -18,7 +18,7 @@ indicators and patterns come from Talaxie Open Studio for Data Quality
 | Release | Contents | Status |
 |---|---|---|
 | 0.1.0 | App, SQLite storage, sign-in, Administration (users, projects and roles, settings, backups, audit log), Explorer, connections (known databases and generic JDBC with a SQL flavour, Test connection, tables and columns), drivers from the studio | done |
-| 0.2.0 | Column analysis: editor, run, results; simple, text and summary statistics, value frequency; test kit on PostgreSQL and MySQL | next |
+| 0.2.0 | Column analysis: editor, run, results; simple, text and summary statistics, value frequency; test kit on PostgreSQL and MySQL | in progress |
 | 0.3.0 | Pattern and date frequency, pattern matching and the pattern library; drill-down to rows; history and compare; CSV export; test kit on Oracle, SQL Server, Snowflake | later |
 
 ## Install with Docker Compose
@@ -46,8 +46,8 @@ Change password), then in **Administration**: make the users, a project, and giv
 | Role | What they do |
 |---|---|
 | Administrator (whole app) | Users, projects and who has which role in them, settings, backups, audit log; everything in every project |
-| Data Steward (per project) | The project's connections; analyses and the rows behind a figure (from 0.2.0) |
-| Viewer (per project) | The project's results and history (from 0.2.0); no connections |
+| Data Steward (per project) | The project's connections; creating, changing, running and stopping analyses; the rows behind a figure (from 0.3.0) |
+| Viewer (per project) | The project's analyses, results and history; no connections, no runs |
 
 A disabled account is signed out at its next request; a changed role takes effect at once.
 
@@ -71,6 +71,50 @@ reads, so a read-only user is safer. Data Quality opens every connection read-on
 limit. A connection's page lists its schemas, tables and columns.
 
 Passwords are stored encrypted (AES-GCM) and never sent back to the browser, nor written to the audit log.
+
+## Column analyses
+
+A column analysis profiles the columns of one table (Explorer > **New analysis…**, three steps: source, columns,
+indicators). Each column gets indicators by its type, in four groups, all read from the tdq-studio-se indicator library
+(`server/src/main/resources/indicators`, Apache 2.0):
+
+| Group | Indicators | Columns |
+|---|---|---|
+| Simple statistics | Null, blank, default value, distinct, unique and duplicate count; the row count, once per run | all (blanks: text) |
+| Text statistics | Minimal, maximal and average length, each also with blanks, with nulls, with both | text |
+| Summary statistics | Minimum, maximum, mean, median, lower and upper quartile, inter-quartile range, range, sum | numbers (minimum and maximum also dates) |
+| Value frequency | The most and the least frequent values, with their counts | all |
+
+The connection's SQL flavour picks each indicator's SQL: the flavour's own template, else the generic SQL. An indicator a
+flavour can't run is greyed in the grid, the reason on hover. Median and quartiles interpolate as `PERCENTILE_CONT`;
+where the template reads the value at a position of the sorted column (PostgreSQL, MySQL), Data Quality counts the
+values and reads the one or two around it.
+
+**Options:** a row filter (one SQL condition), how many values frequency tables keep (default 20, Administration >
+Settings), and per column *Counts only*: frequency tables keep counts and no values, for personal data. Analyses can sit
+in folders (`CRM/Weekly`), be duplicated, and every save is a new version; a run names the version it ran.
+
+**Running:** **Run** queues the run; the server runs the queries itself (the *runner*, which DQ-only Job Engines can
+take over later), a few at a time over read-only connections (*Queries at a time per analysis*, default 4), each within
+the query timeout (default 5 minutes), the run within its time limit (default 30 minutes), at most *Runs at once* on the
+server (default 4; more wait their turn), one run per analysis at a time. Figures are saved as each query ends, so the
+results fill in while the run goes on; **Stop** cancels the queries under way. A run ends *Succeeded*, *Failed* (with
+the database's message for each failed indicator; the other figures are kept) or *Stopped*.
+
+**Results:** the table's score, rows, queries, run time and weakest column, then a card per column: the simple
+statistics as tiles, text lengths, a box plot of the summary statistics, the top and least frequent values; each figure
+with the SQL that gave it. The **score** is the share of checked values that pass: a column is checked when its null
+count ran, and its values pass when not null and not blank. **History** lists every run, kept for *Keep runs for*
+(default 365 days).
+
+Data Quality keeps figures, not data: one value per column and indicator, and the values of frequency tables.
+
+## Test kit
+
+`tools/dq-test-kit` holds a sample table, `customers` (10,000 rows with planted faults: nulls, blanks, duplicate and
+badly formed e-mails, odd phone numbers, placeholder and future dates, numbers kept as text), on PostgreSQL and MySQL,
+and `run.py`, which profiles it through Data Quality's API and checks every figure against the expected ones. See
+[its README](tools/dq-test-kit/README.md).
 
 ## Drivers
 

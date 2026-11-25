@@ -51,7 +51,12 @@ public class Jdbc {
     public record Table(String name, String type, String remarks) {
     }
 
-    public record Column(String name, String type, int size, int scale, boolean nullable, String remarks) {
+    /**
+     * A column. kind: what its JDBC type holds (TEXT, NUMBER, DATE, OTHER), which picks its indicators; defaultValue: its
+     * default when the database gives a plain value (not a function such as a sequence or the current time).
+     */
+    public record Column(String name, String type, int size, int scale, boolean nullable, String remarks, int jdbcType, String kind,
+            String defaultValue) {
     }
 
     /** The source database (or its driver) failed: 502, with the database's own words. */
@@ -136,12 +141,77 @@ public class Jdbc {
             boolean catalog = "catalog".equals(kind);
             try (ResultSet rs = c.getMetaData().getColumns(catalog ? container : null, catalog ? null : container, table, "%")) {
                 while (rs.next()) {
+                    int jdbcType = rs.getInt("DATA_TYPE");
+                    String def;
+                    try {
+                        def = literal(rs.getString("COLUMN_DEF"));
+                    } catch (SQLException e) {
+                        def = null;
+                    }
                     out.add(new Column(rs.getString("COLUMN_NAME"), rs.getString("TYPE_NAME"), rs.getInt("COLUMN_SIZE"), rs.getInt("DECIMAL_DIGITS"),
-                            rs.getInt("NULLABLE") != DatabaseMetaData.columnNoNulls, rs.getString("REMARKS")));
+                            rs.getInt("NULLABLE") != DatabaseMetaData.columnNoNulls, rs.getString("REMARKS"), jdbcType,
+                            org.talaxia.dq.analyses.Indicators.Kind.of(jdbcType).name(), def));
                 }
             }
             return out;
         });
+    }
+
+    /**
+     * A column default as a plain value: 0, 'active', 'active'::character varying, N'x' give 0, active, active, x; a
+     * function (nextval(...), CURRENT_TIMESTAMP, now()) gives null.
+     */
+    static String literal(String def) {
+        if (def == null) return null;
+        String d = def.strip();
+        int cast = d.lastIndexOf("::");
+        if (cast > 0 && d.startsWith("'")) d = d.substring(0, cast);
+        if (d.startsWith("(") && d.endsWith(")")) d = d.substring(1, d.length() - 1).strip();
+        if (d.startsWith("N'")) d = d.substring(1);
+        if (d.length() >= 2 && d.startsWith("'") && d.endsWith("'")) return d.substring(1, d.length() - 1).replace("''", "'");
+        if (d.matches("-?\\d+(\\.\\d+)?")) return d;
+        // MySQL gives text defaults without quotes; a function has brackets or is a keyword
+        if (d.isEmpty() || d.contains("(") || d.equalsIgnoreCase("NULL") || d.toUpperCase(Locale.ROOT).startsWith("CURRENT_")) return null;
+        return d;
+    }
+
+    /**
+     * A read-only connection for the runner, which closes it; opening is limited to SECONDS seconds. Statements set
+     * their own time limits.
+     */
+    public Connection open(Target t) {
+        return with0(t);
+    }
+
+    private Connection with0(Target t) {
+        Future<Connection> f = pool.submit(() -> {
+            Driver d = drivers.driver(t.driver(), t.driverClass());
+            Properties p = new Properties();
+            if (t.username() != null && !t.username().isBlank()) p.setProperty("user", t.username());
+            if (t.password() != null) p.setProperty("password", t.password());
+            Connection c = d.connect(t.url(), p);
+            if (c == null) throw new IllegalArgumentException("The driver " + t.driver() + " does not take this URL: " + t.url());
+            try {
+                c.setReadOnly(true);
+            } catch (SQLException e) {
+                // drivers that cannot say so still only get SELECTs
+            }
+            return c;
+        });
+        try {
+            return f.get(SECONDS, TimeUnit.SECONDS);
+        } catch (TimeoutException e) {
+            f.cancel(true);
+            throw new SourceError("The database gave no answer within " + SECONDS + " seconds.");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new SourceError("Stopped.");
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause();
+            if (cause instanceof SQLException s) throw new SourceError(sqlMessage(s));
+            if (cause instanceof RuntimeException r && r.getMessage() != null) throw new SourceError(r.getMessage());
+            throw new SourceError(String.valueOf(cause));
+        }
     }
 
     /** Opens the connection read-only, does the work, closes it; at most SECONDS seconds. */
@@ -178,7 +248,7 @@ public class Jdbc {
         }
     }
 
-    static String sqlMessage(SQLException e) {
+    public static String sqlMessage(SQLException e) {
         String m = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage().strip();
         return e.getSQLState() == null || e.getSQLState().isBlank() ? m : m + " (SQL state " + e.getSQLState() + ")";
     }

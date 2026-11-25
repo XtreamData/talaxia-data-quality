@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 //   #/p/12                    a project's home
 //   #/p/12/connections        its connections
 //   #/p/12/connections/3      one connection
+//   #/p/12/analyses/5         an analysis (its results), #/p/12/analyses/5/indicators (a tab), #/p/12/analyses/5/runs/9 (a run)
 //   #/admin/users | projects | settings | audit
 
 export type Route =
@@ -11,8 +12,11 @@ export type Route =
   | { page: "home"; project: number }
   | { page: "connections"; project: number }
   | { page: "connection"; project: number; connection: number }
+  | { page: "analysis"; project: number; analysis: number; tab: AnalysisTab; run?: number }
   | { page: "admin"; tab: AdminTab };
 export type AdminTab = "users" | "projects" | "settings" | "audit";
+export type AnalysisTab = "results" | "source" | "indicators" | "options" | "history";
+const ANALYSIS_TABS: AnalysisTab[] = ["results", "source", "indicators", "options", "history"];
 
 export function parse(hash: string): Route {
   const parts = hash.replace(/^#\/?/, "").split("/").filter(Boolean);
@@ -20,6 +24,12 @@ export function parse(hash: string): Route {
     const project = Number(parts[1]);
     if (parts[2] === "connections" && /^\d+$/.test(parts[3] ?? "")) return { page: "connection", project, connection: Number(parts[3]) };
     if (parts[2] === "connections") return { page: "connections", project };
+    if (parts[2] === "analyses" && /^\d+$/.test(parts[3] ?? "")) {
+      const analysis = Number(parts[3]);
+      if (parts[4] === "runs" && /^\d+$/.test(parts[5] ?? "")) return { page: "analysis", project, analysis, tab: "results", run: Number(parts[5]) };
+      const tab = ANALYSIS_TABS.find((t) => t === parts[4]) ?? "results";
+      return { page: "analysis", project, analysis, tab };
+    }
     return { page: "home", project };
   }
   if (parts[0] === "admin") {
@@ -37,6 +47,9 @@ export function href(r: Route): string {
       return `#/p/${r.project}/connections`;
     case "connection":
       return `#/p/${r.project}/connections/${r.connection}`;
+    case "analysis":
+      if (r.run) return `#/p/${r.project}/analyses/${r.analysis}/runs/${r.run}`;
+      return `#/p/${r.project}/analyses/${r.analysis}${r.tab === "results" ? "" : "/" + r.tab}`;
     case "admin":
       return `#/admin/${r.tab}`;
     default:

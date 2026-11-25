@@ -18,3 +18,4 @@ coverage/
 # Local data (dq.db, drivers, backups)
 server/data/
 backups/
+__pycache__/

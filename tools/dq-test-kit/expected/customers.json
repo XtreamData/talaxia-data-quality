@@ -1,0 +1,2401 @@
+{
+ "table": "customers",
+ "rows": 10000,
+ "frequencyValues": 20,
+ "columns": {
+  "customer_id": {
+   "kind": "NUMBER",
+   "nullCount": 0,
+   "distinctCount": 10000,
+   "uniqueCount": 10000,
+   "duplicateCount": 0,
+   "minimum": 1,
+   "maximum": 10000,
+   "sum": 50005000,
+   "mean": "5000.5",
+   "lowerQuartile": "2500.75",
+   "median": "5000.5",
+   "upperQuartile": "7500.25",
+   "iqr": "4999.5",
+   "range": 9999,
+   "frequencyTable": [
+    [
+     "1",
+     1
+    ],
+    [
+     "2",
+     1
+    ],
+    [
+     "3",
+     1
+    ],
+    [
+     "4",
+     1
+    ],
+    [
+     "5",
+     1
+    ],
+    [
+     "6",
+     1
+    ],
+    [
+     "7",
+     1
+    ],
+    [
+     "8",
+     1
+    ],
+    [
+     "9",
+     1
+    ],
+    [
+     "10",
+     1
+    ],
+    [
+     "11",
+     1
+    ],
+    [
+     "12",
+     1
+    ],
+    [
+     "13",
+     1
+    ],
+    [
+     "14",
+     1
+    ],
+    [
+     "15",
+     1
+    ],
+    [
+     "16",
+     1
+    ],
+    [
+     "17",
+     1
+    ],
+    [
+     "18",
+     1
+    ],
+    [
+     "19",
+     1
+    ],
+    [
+     "20",
+     1
+    ]
+   ],
+   "lowFrequencyTable": [
+    [
+     "1",
+     1
+    ],
+    [
+     "2",
+     1
+    ],
+    [
+     "3",
+     1
+    ],
+    [
+     "4",
+     1
+    ],
+    [
+     "5",
+     1
+    ],
+    [
+     "6",
+     1
+    ],
+    [
+     "7",
+     1
+    ],
+    [
+     "8",
+     1
+    ],
+    [
+     "9",
+     1
+    ],
+    [
+     "10",
+     1
+    ],
+    [
+     "11",
+     1
+    ],
+    [
+     "12",
+     1
+    ],
+    [
+     "13",
+     1
+    ],
+    [
+     "14",
+     1
+    ],
+    [
+     "15",
+     1
+    ],
+    [
+     "16",
+     1
+    ],
+    [
+     "17",
+     1
+    ],
+    [
+     "18",
+     1
+    ],
+    [
+     "19",
+     1
+    ],
+    [
+     "20",
+     1
+    ]
+   ]
+  },
+  "first_name": {
+   "kind": "TEXT",
+   "nullCount": 50,
+   "distinctCount": 38,
+   "uniqueCount": 0,
+   "duplicateCount": 38,
+   "blankCount": 0,
+   "minLength": 3,
+   "maxLength": 6,
+   "avgLength": "4.557387",
+   "minLengthWithBlank": 3,
+   "maxLengthWithBlank": 6,
+   "avgLengthWithBlank": "4.557387",
+   "minLengthWithNull": 0,
+   "maxLengthWithNull": 6,
+   "avgLengthWithNull": "4.5346",
+   "minLengthWithBlankAndNull": 0,
+   "maxLengthWithBlankAndNull": 6,
+   "avgLengthWithBlankAndNull": "4.5346",
+   "frequencyTable": [
+    [
+     "Björn",
+     295
+    ],
+    [
+     "Mette",
+     291
+    ],
+    [
+     "Sara",
+     291
+    ],
+    [
+     "Mikko",
+     288
+    ],
+    [
+     "Hugo",
+     285
+    ],
+    [
+     "Noah",
+     285
+    ],
+    [
+     "Eva",
+     285
+    ],
+    [
+     "Aino",
+     284
+    ],
+    [
+     "Mikael",
+     284
+    ],
+    [
+     "Ola",
+     283
+    ],
+    [
+     "Nils",
+     282
+    ],
+    [
+     "Kari",
+     280
+    ],
+    [
+     "Sofia",
+     280
+    ],
+    [
+     "Maja",
+     276
+    ],
+    [
+     "Elias",
+     274
+    ],
+    [
+     "Leo",
+     274
+    ],
+    [
+     "Ella",
+     272
+    ],
+    [
+     "Ingrid",
+     270
+    ],
+    [
+     "Wilma",
+     268
+    ],
+    [
+     "Maria",
+     268
+    ]
+   ],
+   "lowFrequencyTable": [
+    [
+     null,
+     50
+    ],
+    [
+     "Anna",
+     223
+    ],
+    [
+     "Søren",
+     241
+    ],
+    [
+     "Astrid",
+     247
+    ],
+    [
+     "Emma",
+     248
+    ],
+    [
+     "Helmut",
+     252
+    ],
+    [
+     "Freja",
+     252
+    ],
+    [
+     "Åsa",
+     256
+    ],
+    [
+     "Johan",
+     256
+    ],
+    [
+     "Linnea",
+     258
+    ],
+    [
+     "Lars",
+     259
+    ],
+    [
+     "Erik",
+     261
+    ],
+    [
+     "Oliver",
+     261
+    ],
+    [
+     "Karin",
+     262
+    ],
+    [
+     "Anders",
+     263
+    ],
+    [
+     "Jörg",
+     263
+    ],
+    [
+     "Lukas",
+     266
+    ],
+    [
+     "Per",
+     267
+    ],
+    [
+     "Wilma",
+     268
+    ],
+    [
+     "Maria",
+     268
+    ]
+   ]
+  },
+  "last_name": {
+   "kind": "TEXT",
+   "nullCount": 0,
+   "distinctCount": 62,
+   "uniqueCount": 26,
+   "duplicateCount": 36,
+   "blankCount": 0,
+   "minLength": 2,
+   "maxLength": 11,
+   "avgLength": "6.5219",
+   "minLengthWithBlank": 2,
+   "maxLengthWithBlank": 11,
+   "avgLengthWithBlank": "6.5219",
+   "minLengthWithNull": 2,
+   "maxLengthWithNull": 11,
+   "avgLengthWithNull": "6.5219",
+   "minLengthWithBlankAndNull": 2,
+   "maxLengthWithBlankAndNull": 11,
+   "avgLengthWithBlankAndNull": "6.5219",
+   "frequencyTable": [
+    [
+     "Lindqvist",
+     378
+    ],
+    [
+     "Svensson",
+     366
+    ],
+    [
+     "Nilsson",
+     358
+    ],
+    [
+     "Ek",
+     343
+    ],
+    [
+     "Eriksson",
+     343
+    ],
+    [
+     "Jones",
+     343
+    ],
+    [
+     "Johansson",
+     341
+    ],
+    [
+     "Strand",
+     341
+    ],
+    [
+     "Lind",
+     339
+    ],
+    [
+     "Andersson",
+     339
+    ],
+    [
+     "Smith",
+     338
+    ],
+    [
+     "Wiklund",
+     337
+    ],
+    [
+     "Persson",
+     336
+    ],
+    [
+     "Müller",
+     335
+    ],
+    [
+     "Sandberg",
+     334
+    ],
+    [
+     "Korhonen",
+     334
+    ],
+    [
+     "Åkesson",
+     333
+    ],
+    [
+     "Holm",
+     330
+    ],
+    [
+     "Schmidt",
+     329
+    ],
+    [
+     "Berg",
+     328
+    ]
+   ],
+   "lowFrequencyTable": [
+    [
+     "  Åkesson",
+     1
+    ],
+    [
+     "  Eriksson",
+     1
+    ],
+    [
+     " Korhonen",
+     1
+    ],
+    [
+     "  Berg",
+     1
+    ],
+    [
+     "Nielsen ",
+     1
+    ],
+    [
+     "  Lindqvist",
+     1
+    ],
+    [
+     "Dahl ",
+     1
+    ],
+    [
+     "Holm ",
+     1
+    ],
+    [
+     " Eriksson",
+     1
+    ],
+    [
+     " Larsson",
+     1
+    ],
+    [
+     "  Øberg",
+     1
+    ],
+    [
+     "Åkesson ",
+     1
+    ],
+    [
+     "Schmidt ",
+     1
+    ],
+    [
+     "Ek ",
+     1
+    ],
+    [
+     "  Schmidt",
+     1
+    ],
+    [
+     "Svensson ",
+     1
+    ],
+    [
+     "Persson ",
+     1
+    ],
+    [
+     " Åkesson",
+     1
+    ],
+    [
+     " Dahl",
+     1
+    ],
+    [
+     " Øberg",
+     1
+    ]
+   ]
+  },
+  "email": {
+   "kind": "TEXT",
+   "nullCount": 212,
+   "distinctCount": 9443,
+   "uniqueCount": 9298,
+   "duplicateCount": 145,
+   "blankCount": 38,
+   "minLength": 7,
+   "maxLength": 35,
+   "avgLength": "25.476718",
+   "minLengthWithBlank": 0,
+   "maxLengthWithBlank": 35,
+   "avgLengthWithBlank": "25.382407",
+   "minLengthWithNull": 0,
+   "maxLengthWithNull": 35,
+   "avgLengthWithNull": "24.934551",
+   "minLengthWithBlankAndNull": 0,
+   "maxLengthWithBlankAndNull": 35,
+   "avgLengthWithBlankAndNull": "24.8443",
+   "frequencyTable": [
+    [
+     null,
+     212
+    ],
+    [
+     "",
+     15
+    ],
+    [
+     " ",
+     12
+    ],
+    [
+     "   ",
+     11
+    ],
+    [
+     "oliver.sandberg327@online.no",
+     9
+    ],
+    [
+     "anna.ek174@acme-corp.com",
+     7
+    ],
+    [
+     "ingrid.jensen921@hotmail.com",
+     7
+    ],
+    [
+     "anders.nilsson213@mail.dk",
+     6
+    ],
+    [
+     "noah.akesson348@outlook.com",
+     6
+    ],
+    [
+     "freja.akesson528@posti.fi",
+     6
+    ],
+    [
+     "hugo.jensen147@online.no",
+     6
+    ],
+    [
+     "bjorn.andersson269@mail.dk",
+     6
+    ],
+    [
+     "bjorn.oberg918@outlook.com",
+     6
+    ],
+    [
+     "helmut.ek610@gmail.com",
+     5
+    ],
+    [
+     "anders.olsson585@example.travel",
+     5
+    ],
+    [
+     "noah.dahl247@gmail.com",
+     5
+    ],
+    [
+     "nils.sandberg552@outlook.com",
+     5
+    ],
+    [
+     "mikko.persson135@yahoo.com",
+     5
+    ],
+    [
+     "leo.svensson310@example.travel",
+     5
+    ],
+    [
+     "nils.berg810@telia.se",
+     5
+    ]
+   ],
+   "lowFrequencyTable": [
+    [
+     "anna.hansen431@mail.dk",
+     1
+    ],
+    [
+     "mette.nielsen570@web.de",
+     1
+    ],
+    [
+     "aino.strand523@hotmail.com",
+     1
+    ],
+    [
+     "kari.muller660(at)telia.se",
+     1
+    ],
+    [
+     "eva.eriksson122@mail.dk",
+     1
+    ],
+    [
+     "bjorn.berg906@hotmail.com",
+     1
+    ],
+    [
+     "sofia.jones303@telia.se",
+     1
+    ],
+    [
+     "mikko.nilsson307@online.no",
+     1
+    ],
+    [
+     "linnea.lindqvist705@example.travel",
+     1
+    ],
+    [
+     "asa.virtanen681@yahoo.com",
+     1
+    ],
+    [
+     "johan.pedersen25@posti.fi",
+     1
+    ],
+    [
+     "bjorn.johansson859@online.no",
+     1
+    ],
+    [
+     "karin.jones325@online.no",
+     1
+    ],
+    [
+     "mikael.akesson160@online.no",
+     1
+    ],
+    [
+     "anders.berg156@example.travel",
+     1
+    ],
+    [
+     "per.smith959@acme-corp.com",
+     1
+    ],
+    [
+     "helmut.lindqvist513@gmail.com",
+     1
+    ],
+    [
+     "oliver.hansen972@yahoo.com",
+     1
+    ],
+    [
+     "karin.persson609@online.no",
+     1
+    ],
+    [
+     "freja.akesson835@telia.se",
+     1
+    ]
+   ]
+  },
+  "phone": {
+   "kind": "TEXT",
+   "nullCount": 1020,
+   "distinctCount": 8845,
+   "uniqueCount": 8836,
+   "duplicateCount": 9,
+   "blankCount": 64,
+   "minLength": 3,
+   "maxLength": 17,
+   "avgLength": "15.222521",
+   "minLengthWithBlank": 0,
+   "maxLengthWithBlank": 17,
+   "avgLengthWithBlank": "15.117483",
+   "minLengthWithNull": 0,
+   "maxLengthWithNull": 17,
+   "avgLengthWithNull": "13.659823",
+   "minLengthWithBlankAndNull": 0,
+   "maxLengthWithBlankAndNull": 17,
+   "avgLengthWithBlankAndNull": "13.5755",
+   "frequencyTable": [
+    [
+     null,
+     1020
+    ],
+    [
+     "",
+     33
+    ],
+    [
+     " ",
+     31
+    ],
+    [
+     "unknown",
+     18
+    ],
+    [
+     "n/a",
+     16
+    ],
+    [
+     "070-ABC 12 34",
+     16
+    ],
+    [
+     "0000000000",
+     13
+    ],
+    [
+     "123",
+     10
+    ],
+    [
+     "+46",
+     7
+    ],
+    [
+     "+47 780 524 6434",
+     1
+    ],
+    [
+     "(073) 999-8182",
+     1
+    ],
+    [
+     "+49 727 498 1197",
+     1
+    ],
+    [
+     "+45 71 776 97 51",
+     1
+    ],
+    [
+     "+45 70 517 86 39",
+     1
+    ],
+    [
+     "+49 74 111 74 28",
+     1
+    ],
+    [
+     "+46 78 960 25 65",
+     1
+    ],
+    [
+     "+47 76 781 49 77",
+     1
+    ],
+    [
+     "+45 73 631 54 84",
+     1
+    ],
+    [
+     "070-390 11 43",
+     1
+    ],
+    [
+     "+46 720 565 6791",
+     1
+    ]
+   ],
+   "lowFrequencyTable": [
+    [
+     "+47 780 524 6434",
+     1
+    ],
+    [
+     "(073) 999-8182",
+     1
+    ],
+    [
+     "+49 727 498 1197",
+     1
+    ],
+    [
+     "+45 71 776 97 51",
+     1
+    ],
+    [
+     "+45 70 517 86 39",
+     1
+    ],
+    [
+     "+49 74 111 74 28",
+     1
+    ],
+    [
+     "+46 78 960 25 65",
+     1
+    ],
+    [
+     "+47 76 781 49 77",
+     1
+    ],
+    [
+     "+45 73 631 54 84",
+     1
+    ],
+    [
+     "070-390 11 43",
+     1
+    ],
+    [
+     "+46 720 565 6791",
+     1
+    ],
+    [
+     "+47 75 324 30 62",
+     1
+    ],
+    [
+     "+46 730 260 3756",
+     1
+    ],
+    [
+     "+46 72 572 69 63",
+     1
+    ],
+    [
+     "+49 74 102 59 41",
+     1
+    ],
+    [
+     "+46 76 481 31 67",
+     1
+    ],
+    [
+     "+46 784 419 6153",
+     1
+    ],
+    [
+     "+47 75 433 13 70",
+     1
+    ],
+    [
+     "070-847 91 25",
+     1
+    ],
+    [
+     "+46 792 430 4237",
+     1
+    ]
+   ]
+  },
+  "birth_date": {
+   "kind": "DATE",
+   "nullCount": 540,
+   "distinctCount": 7049,
+   "uniqueCount": 5215,
+   "duplicateCount": 1834,
+   "minimum": "1900-01-01",
+   "maximum": "2031-05-14",
+   "frequencyTable": [
+    [
+     null,
+     540
+    ],
+    [
+     "1900-01-01",
+     96
+    ],
+    [
+     "2031-05-14",
+     11
+    ],
+    [
+     "1965-04-10",
+     5
+    ],
+    [
+     "1978-08-05",
+     5
+    ],
+    [
+     "1981-02-04",
+     5
+    ],
+    [
+     "1981-11-19",
+     5
+    ],
+    [
+     "1972-01-22",
+     5
+    ],
+    [
+     "1981-10-19",
+     5
+    ],
+    [
+     "1994-03-09",
+     5
+    ],
+    [
+     "1979-09-06",
+     5
+    ],
+    [
+     "1968-01-14",
+     5
+    ],
+    [
+     "1982-09-21",
+     4
+    ],
+    [
+     "1973-09-26",
+     4
+    ],
+    [
+     "1976-08-05",
+     4
+    ],
+    [
+     "1975-08-05",
+     4
+    ],
+    [
+     "1982-01-18",
+     4
+    ],
+    [
+     "1969-12-13",
+     4
+    ],
+    [
+     "1985-09-07",
+     4
+    ],
+    [
+     "1969-01-07",
+     4
+    ]
+   ],
+   "lowFrequencyTable": [
+    [
+     "1970-01-15",
+     1
+    ],
+    [
+     "2004-11-20",
+     1
+    ],
+    [
+     "1979-07-25",
+     1
+    ],
+    [
+     "1971-11-21",
+     1
+    ],
+    [
+     "1965-07-12",
+     1
+    ],
+    [
+     "1960-03-23",
+     1
+    ],
+    [
+     "1977-11-22",
+     1
+    ],
+    [
+     "1975-09-23",
+     1
+    ],
+    [
+     "1965-04-08",
+     1
+    ],
+    [
+     "1972-08-26",
+     1
+    ],
+    [
+     "1958-09-26",
+     1
+    ],
+    [
+     "1963-10-28",
+     1
+    ],
+    [
+     "2005-12-12",
+     1
+    ],
+    [
+     "1986-06-19",
+     1
+    ],
+    [
+     "1963-03-09",
+     1
+    ],
+    [
+     "1976-05-06",
+     1
+    ],
+    [
+     "1998-05-12",
+     1
+    ],
+    [
+     "1976-02-05",
+     1
+    ],
+    [
+     "1978-12-20",
+     1
+    ],
+    [
+     "1983-06-15",
+     1
+    ]
+   ]
+  },
+  "country": {
+   "kind": "TEXT",
+   "nullCount": 330,
+   "distinctCount": 15,
+   "uniqueCount": 0,
+   "duplicateCount": 15,
+   "blankCount": 0,
+   "minLength": 2,
+   "maxLength": 2,
+   "avgLength": 2,
+   "minLengthWithBlank": 2,
+   "maxLengthWithBlank": 2,
+   "avgLengthWithBlank": 2,
+   "minLengthWithNull": 0,
+   "maxLengthWithNull": 2,
+   "avgLengthWithNull": "1.934",
+   "minLengthWithBlankAndNull": 0,
+   "maxLengthWithBlankAndNull": 2,
+   "avgLengthWithBlankAndNull": "1.934",
+   "frequencyTable": [
+    [
+     "SE",
+     3412
+    ],
+    [
+     "NO",
+     1980
+    ],
+    [
+     "DK",
+     1544
+    ],
+    [
+     "FI",
+     1201
+    ],
+    [
+     "DE",
+     802
+    ],
+    [
+     "GB",
+     451
+    ],
+    [
+     null,
+     330
+    ],
+    [
+     "US",
+     60
+    ],
+    [
+     "FR",
+     50
+    ],
+    [
+     "NL",
+     45
+    ],
+    [
+     "UK",
+     40
+    ],
+    [
+     "ES",
+     30
+    ],
+    [
+     "se",
+     25
+    ],
+    [
+     "PL",
+     20
+    ],
+    [
+     "XX",
+     10
+    ]
+   ],
+   "lowFrequencyTable": [
+    [
+     "XX",
+     10
+    ],
+    [
+     "PL",
+     20
+    ],
+    [
+     "se",
+     25
+    ],
+    [
+     "ES",
+     30
+    ],
+    [
+     "UK",
+     40
+    ],
+    [
+     "NL",
+     45
+    ],
+    [
+     "FR",
+     50
+    ],
+    [
+     "US",
+     60
+    ],
+    [
+     null,
+     330
+    ],
+    [
+     "GB",
+     451
+    ],
+    [
+     "DE",
+     802
+    ],
+    [
+     "FI",
+     1201
+    ],
+    [
+     "DK",
+     1544
+    ],
+    [
+     "NO",
+     1980
+    ],
+    [
+     "SE",
+     3412
+    ]
+   ]
+  },
+  "city": {
+   "kind": "TEXT",
+   "nullCount": 578,
+   "distinctCount": 34,
+   "uniqueCount": 0,
+   "duplicateCount": 34,
+   "blankCount": 0,
+   "minLength": 4,
+   "maxLength": 10,
+   "avgLength": "6.882509",
+   "minLengthWithBlank": 4,
+   "maxLengthWithBlank": 10,
+   "avgLengthWithBlank": "6.882509",
+   "minLengthWithNull": 0,
+   "maxLengthWithNull": 10,
+   "avgLengthWithNull": "6.4847",
+   "minLengthWithBlankAndNull": 0,
+   "maxLengthWithBlankAndNull": 10,
+   "avgLengthWithBlankAndNull": "6.4847",
+   "frequencyTable": [
+    [
+     "Stockholm",
+     614
+    ],
+    [
+     null,
+     578
+    ],
+    [
+     "Malmö",
+     571
+    ],
+    [
+     "Örebro",
+     560
+    ],
+    [
+     "Uppsala",
+     552
+    ],
+    [
+     "Göteborg",
+     551
+    ],
+    [
+     "Västerås",
+     540
+    ],
+    [
+     "Bergen",
+     501
+    ],
+    [
+     "Stavanger",
+     486
+    ],
+    [
+     "Oslo",
+     481
+    ],
+    [
+     "Trondheim",
+     467
+    ],
+    [
+     "København",
+     404
+    ],
+    [
+     "Aarhus",
+     370
+    ],
+    [
+     "Odense",
+     365
+    ],
+    [
+     "Aalborg",
+     363
+    ],
+    [
+     "Helsinki",
+     298
+    ],
+    [
+     "Espoo",
+     294
+    ],
+    [
+     "Turku",
+     293
+    ],
+    [
+     "Tampere",
+     282
+    ],
+    [
+     "Hamburg",
+     212
+    ]
+   ],
+   "lowFrequencyTable": [
+    [
+     "Amsterdam",
+     18
+    ],
+    [
+     "Warszawa",
+     20
+    ],
+    [
+     "Paris",
+     24
+    ],
+    [
+     "Utrecht",
+     25
+    ],
+    [
+     "Lyon",
+     26
+    ],
+    [
+     "Chicago",
+     28
+    ],
+    [
+     "Madrid",
+     29
+    ],
+    [
+     "New York",
+     32
+    ],
+    [
+     "Manchester",
+     143
+    ],
+    [
+     "Leeds",
+     148
+    ],
+    [
+     "London",
+     151
+    ],
+    [
+     "München",
+     184
+    ],
+    [
+     "Berlin",
+     186
+    ],
+    [
+     "Köln",
+     204
+    ],
+    [
+     "Hamburg",
+     212
+    ],
+    [
+     "Tampere",
+     282
+    ],
+    [
+     "Turku",
+     293
+    ],
+    [
+     "Espoo",
+     294
+    ],
+    [
+     "Helsinki",
+     298
+    ],
+    [
+     "Aalborg",
+     363
+    ]
+   ]
+  },
+  "postal_code": {
+   "kind": "TEXT",
+   "nullCount": 300,
+   "distinctCount": 9365,
+   "uniqueCount": 9110,
+   "duplicateCount": 255,
+   "blankCount": 0,
+   "minLength": 1,
+   "maxLength": 16,
+   "avgLength": "5.290825",
+   "minLengthWithBlank": 1,
+   "maxLengthWithBlank": 16,
+   "avgLengthWithBlank": "5.290825",
+   "minLengthWithNull": 0,
+   "maxLengthWithNull": 16,
+   "avgLengthWithNull": "5.1321",
+   "minLengthWithBlankAndNull": 0,
+   "maxLengthWithBlankAndNull": 16,
+   "avgLengthWithBlankAndNull": "5.1321",
+   "frequencyTable": [
+    [
+     null,
+     300
+    ],
+    [
+     "ABC",
+     20
+    ],
+    [
+     "N/A",
+     18
+    ],
+    [
+     "SE-114 55",
+     17
+    ],
+    [
+     "114 55 Stockholm",
+     13
+    ],
+    [
+     "11455-",
+     11
+    ],
+    [
+     "1",
+     11
+    ],
+    [
+     "44371",
+     3
+    ],
+    [
+     "77187",
+     3
+    ],
+    [
+     "45955",
+     3
+    ],
+    [
+     "46380",
+     3
+    ],
+    [
+     "68704",
+     2
+    ],
+    [
+     "31217",
+     2
+    ],
+    [
+     "30289",
+     2
+    ],
+    [
+     "26190",
+     2
+    ],
+    [
+     "97471",
+     2
+    ],
+    [
+     "28203",
+     2
+    ],
+    [
+     "94455",
+     2
+    ],
+    [
+     "807 61",
+     2
+    ],
+    [
+     "16646",
+     2
+    ]
+   ],
+   "lowFrequencyTable": [
+    [
+     "73720",
+     1
+    ],
+    [
+     "107 79",
+     1
+    ],
+    [
+     "682 38",
+     1
+    ],
+    [
+     "43517",
+     1
+    ],
+    [
+     "50388",
+     1
+    ],
+    [
+     "2644",
+     1
+    ],
+    [
+     "10190",
+     1
+    ],
+    [
+     "855 60",
+     1
+    ],
+    [
+     "17012",
+     1
+    ],
+    [
+     "36582",
+     1
+    ],
+    [
+     "58309",
+     1
+    ],
+    [
+     "199 32",
+     1
+    ],
+    [
+     "33492",
+     1
+    ],
+    [
+     "867 56",
+     1
+    ],
+    [
+     "225 67",
+     1
+    ],
+    [
+     "16081",
+     1
+    ],
+    [
+     "887 88",
+     1
+    ],
+    [
+     "141 47",
+     1
+    ],
+    [
+     "12960",
+     1
+    ],
+    [
+     "16684",
+     1
+    ]
+   ]
+  },
+  "annual_spend": {
+   "kind": "NUMBER",
+   "nullCount": 124,
+   "distinctCount": 9689,
+   "uniqueCount": 9530,
+   "duplicateCount": 159,
+   "minimum": -120,
+   "maximum": 48900,
+   "sum": "16266124.75",
+   "mean": "1647.035718",
+   "lowerQuartile": "599.0425",
+   "median": "1108.32",
+   "upperQuartile": "2018.6575",
+   "iqr": "1419.615",
+   "range": 49020,
+   "frequencyTable": [
+    [
+     null,
+     124
+    ],
+    [
+     "0.00",
+     30
+    ],
+    [
+     "368.26",
+     3
+    ],
+    [
+     "632.47",
+     3
+    ],
+    [
+     "946.99",
+     2
+    ],
+    [
+     "687.18",
+     2
+    ],
+    [
+     "362.31",
+     2
+    ],
+    [
+     "500.33",
+     2
+    ],
+    [
+     "629.17",
+     2
+    ],
+    [
+     "286.25",
+     2
+    ],
+    [
+     "224.28",
+     2
+    ],
+    [
+     "900.11",
+     2
+    ],
+    [
+     "1088.11",
+     2
+    ],
+    [
+     "1066.67",
+     2
+    ],
+    [
+     "552.25",
+     2
+    ],
+    [
+     "806.57",
+     2
+    ],
+    [
+     "1197.37",
+     2
+    ],
+    [
+     "912.61",
+     2
+    ],
+    [
+     "380.09",
+     2
+    ],
+    [
+     "456.18",
+     2
+    ]
+   ],
+   "lowFrequencyTable": [
+    [
+     "888.80",
+     1
+    ],
+    [
+     "1043.81",
+     1
+    ],
+    [
+     "417.83",
+     1
+    ],
+    [
+     "794.47",
+     1
+    ],
+    [
+     "1440.19",
+     1
+    ],
+    [
+     "280.40",
+     1
+    ],
+    [
+     "868.98",
+     1
+    ],
+    [
+     "387.56",
+     1
+    ],
+    [
+     "2272.65",
+     1
+    ],
+    [
+     "1446.44",
+     1
+    ],
+    [
+     "651.41",
+     1
+    ],
+    [
+     "1404.34",
+     1
+    ],
+    [
+     "308.91",
+     1
+    ],
+    [
+     "1380.40",
+     1
+    ],
+    [
+     "1846.87",
+     1
+    ],
+    [
+     "1138.62",
+     1
+    ],
+    [
+     "6580.78",
+     1
+    ],
+    [
+     "2043.98",
+     1
+    ],
+    [
+     "3325.97",
+     1
+    ],
+    [
+     "1312.50",
+     1
+    ]
+   ]
+  },
+  "loyalty_points": {
+   "kind": "NUMBER",
+   "nullCount": 0,
+   "distinctCount": 846,
+   "uniqueCount": 354,
+   "duplicateCount": 492,
+   "defaultValue": "0",
+   "defaultValueCount": 1800,
+   "minimum": 0,
+   "maximum": 65961,
+   "sum": 2166104,
+   "mean": "216.6104",
+   "lowerQuartile": 105,
+   "median": 136,
+   "upperQuartile": 210,
+   "iqr": 105,
+   "range": 65961,
+   "frequencyTable": [
+    [
+     "0",
+     1800
+    ],
+    [
+     "100",
+     135
+    ],
+    [
+     "101",
+     134
+    ],
+    [
+     "102",
+     133
+    ],
+    [
+     "107",
+     123
+    ],
+    [
+     "104",
+     113
+    ],
+    [
+     "106",
+     111
+    ],
+    [
+     "110",
+     108
+    ],
+    [
+     "103",
+     105
+    ],
+    [
+     "114",
+     103
+    ],
+    [
+     "113",
+     102
+    ],
+    [
+     "118",
+     98
+    ],
+    [
+     "105",
+     98
+    ],
+    [
+     "109",
+     97
+    ],
+    [
+     "115",
+     93
+    ],
+    [
+     "112",
+     93
+    ],
+    [
+     "120",
+     92
+    ],
+    [
+     "111",
+     90
+    ],
+    [
+     "119",
+     89
+    ],
+    [
+     "108",
+     88
+    ]
+   ],
+   "lowFrequencyTable": [
+    [
+     "776",
+     1
+    ],
+    [
+     "1110",
+     1
+    ],
+    [
+     "707",
+     1
+    ],
+    [
+     "502",
+     1
+    ],
+    [
+     "1186",
+     1
+    ],
+    [
+     "721",
+     1
+    ],
+    [
+     "1491",
+     1
+    ],
+    [
+     "1320",
+     1
+    ],
+    [
+     "1311",
+     1
+    ],
+    [
+     "657",
+     1
+    ],
+    [
+     "692",
+     1
+    ],
+    [
+     "538",
+     1
+    ],
+    [
+     "1222",
+     1
+    ],
+    [
+     "1511",
+     1
+    ],
+    [
+     "1052",
+     1
+    ],
+    [
+     "907",
+     1
+    ],
+    [
+     "677",
+     1
+    ],
+    [
+     "910",
+     1
+    ],
+    [
+     "1263",
+     1
+    ],
+    [
+     "1101",
+     1
+    ]
+   ]
+  },
+  "credit_limit": {
+   "kind": "TEXT",
+   "nullCount": 400,
+   "distinctCount": 22,
+   "uniqueCount": 0,
+   "duplicateCount": 22,
+   "blankCount": 25,
+   "minLength": 1,
+   "maxLength": 9,
+   "avgLength": "4.953211",
+   "minLengthWithBlank": 0,
+   "maxLengthWithBlank": 9,
+   "avgLengthWithBlank": "4.940313",
+   "minLengthWithNull": 0,
+   "maxLengthWithNull": 9,
+   "avgLengthWithNull": "4.754586",
+   "minLengthWithBlankAndNull": 0,
+   "maxLengthWithBlankAndNull": 9,
+   "avgLengthWithBlankAndNull": "4.7427",
+   "frequencyTable": [
+    [
+     "10000",
+     2015
+    ],
+    [
+     "5000",
+     1991
+    ],
+    [
+     "1000",
+     1019
+    ],
+    [
+     "2000",
+     1003
+    ],
+    [
+     "20000",
+     982
+    ],
+    [
+     "50000",
+     909
+    ],
+    [
+     null,
+     400
+    ],
+    [
+     "10000.00",
+     366
+    ],
+    [
+     "5000.00",
+     341
+    ],
+    [
+     "20000.00",
+     198
+    ],
+    [
+     "2000.00",
+     191
+    ],
+    [
+     "1000.00",
+     175
+    ],
+    [
+     "50000.00",
+     175
+    ],
+    [
+     "-",
+     36
+    ],
+    [
+     "10 000",
+     34
+    ],
+    [
+     "unlimited",
+     29
+    ],
+    [
+     "5,000",
+     25
+    ],
+    [
+     "",
+     25
+    ],
+    [
+     "TBD",
+     23
+    ],
+    [
+     "n/a",
+     23
+    ]
+   ],
+   "lowFrequencyTable": [
+    [
+     "1e4",
+     20
+    ],
+    [
+     "5000 SEK",
+     20
+    ],
+    [
+     "TBD",
+     23
+    ],
+    [
+     "n/a",
+     23
+    ],
+    [
+     "5,000",
+     25
+    ],
+    [
+     "",
+     25
+    ],
+    [
+     "unlimited",
+     29
+    ],
+    [
+     "10 000",
+     34
+    ],
+    [
+     "-",
+     36
+    ],
+    [
+     "1000.00",
+     175
+    ],
+    [
+     "50000.00",
+     175
+    ],
+    [
+     "2000.00",
+     191
+    ],
+    [
+     "20000.00",
+     198
+    ],
+    [
+     "5000.00",
+     341
+    ],
+    [
+     "10000.00",
+     366
+    ],
+    [
+     null,
+     400
+    ],
+    [
+     "50000",
+     909
+    ],
+    [
+     "20000",
+     982
+    ],
+    [
+     "2000",
+     1003
+    ],
+    [
+     "1000",
+     1019
+    ]
+   ]
+  },
+  "status": {
+   "kind": "TEXT",
+   "nullCount": 0,
+   "distinctCount": 6,
+   "uniqueCount": 0,
+   "duplicateCount": 6,
+   "defaultValue": "active",
+   "defaultValueCount": 8862,
+   "blankCount": 0,
+   "minLength": 6,
+   "maxLength": 8,
+   "avgLength": "6.1968",
+   "minLengthWithBlank": 6,
+   "maxLengthWithBlank": 8,
+   "avgLengthWithBlank": "6.1968",
+   "minLengthWithNull": 6,
+   "maxLengthWithNull": 8,
+   "avgLengthWithNull": "6.1968",
+   "minLengthWithBlankAndNull": 6,
+   "maxLengthWithBlankAndNull": 8,
+   "avgLengthWithBlankAndNull": "6.1968",
+   "frequencyTable": [
+    [
+     "active",
+     8862
+    ],
+    [
+     "inactive",
+     900
+    ],
+    [
+     "blocked",
+     150
+    ],
+    [
+     "Active",
+     36
+    ],
+    [
+     "ACTIVE",
+     34
+    ],
+    [
+     "active ",
+     18
+    ]
+   ],
+   "lowFrequencyTable": [
+    [
+     "active ",
+     18
+    ],
+    [
+     "ACTIVE",
+     34
+    ],
+    [
+     "Active",
+     36
+    ],
+    [
+     "blocked",
+     150
+    ],
+    [
+     "inactive",
+     900
+    ],
+    [
+     "active",
+     8862
+    ]
+   ]
+  },
+  "created_at": {
+   "kind": "DATE",
+   "nullCount": 0,
+   "distinctCount": 10000,
+   "uniqueCount": 10000,
+   "duplicateCount": 0,
+   "minimum": "2015-01-01 02:13:48",
+   "maximum": "2026-10-31 23:16:49",
+   "frequencyTable": [
+    [
+     "2015-08-06 01:30:07",
+     1
+    ],
+    [
+     "2024-01-19 07:48:15",
+     1
+    ],
+    [
+     "2022-10-11 10:51:22",
+     1
+    ],
+    [
+     "2019-05-18 18:27:35",
+     1
+    ],
+    [
+     "2015-10-04 01:13:05",
+     1
+    ],
+    [
+     "2016-04-10 15:27:17",
+     1
+    ],
+    [
+     "2021-08-10 01:49:23",
+     1
+    ],
+    [
+     "2016-08-11 13:36:51",
+     1
+    ],
+    [
+     "2026-03-19 17:34:14",
+     1
+    ],
+    [
+     "2020-12-09 08:53:52",
+     1
+    ],
+    [
+     "2023-06-21 02:02:55",
+     1
+    ],
+    [
+     "2025-09-06 02:23:47",
+     1
+    ],
+    [
+     "2023-04-08 03:10:26",
+     1
+    ],
+    [
+     "2015-10-13 21:45:10",
+     1
+    ],
+    [
+     "2017-02-07 09:02:44",
+     1
+    ],
+    [
+     "2021-06-24 20:28:57",
+     1
+    ],
+    [
+     "2018-09-12 17:21:01",
+     1
+    ],
+    [
+     "2023-07-09 02:19:29",
+     1
+    ],
+    [
+     "2022-06-20 16:58:32",
+     1
+    ],
+    [
+     "2024-01-17 13:46:53",
+     1
+    ]
+   ],
+   "lowFrequencyTable": [
+    [
+     "2015-08-06 01:30:07",
+     1
+    ],
+    [
+     "2024-01-19 07:48:15",
+     1
+    ],
+    [
+     "2022-10-11 10:51:22",
+     1
+    ],
+    [
+     "2019-05-18 18:27:35",
+     1
+    ],
+    [
+     "2015-10-04 01:13:05",
+     1
+    ],
+    [
+     "2016-04-10 15:27:17",
+     1
+    ],
+    [
+     "2021-08-10 01:49:23",
+     1
+    ],
+    [
+     "2016-08-11 13:36:51",
+     1
+    ],
+    [
+     "2026-03-19 17:34:14",
+     1
+    ],
+    [
+     "2020-12-09 08:53:52",
+     1
+    ],
+    [
+     "2023-06-21 02:02:55",
+     1
+    ],
+    [
+     "2025-09-06 02:23:47",
+     1
+    ],
+    [
+     "2023-04-08 03:10:26",
+     1
+    ],
+    [
+     "2015-10-13 21:45:10",
+     1
+    ],
+    [
+     "2017-02-07 09:02:44",
+     1
+    ],
+    [
+     "2021-06-24 20:28:57",
+     1
+    ],
+    [
+     "2018-09-12 17:21:01",
+     1
+    ],
+    [
+     "2023-07-09 02:19:29",
+     1
+    ],
+    [
+     "2022-06-20 16:58:32",
+     1
+    ],
+    [
+     "2024-01-17 13:46:53",
+     1
+    ]
+   ]
+  }
+ }
+}

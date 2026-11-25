@@ -1,0 +1,394 @@
+#!/usr/bin/env python3
+"""Generates the Data Quality test kit's sample table, `customers`, with planted faults, and what profiling it must give.
+
+    python3 tools/dq-test-kit/generate.py
+
+writes, next to this script:
+    sql/postgres/01-customers.sql   the table, its rows and a read-only user, for PostgreSQL
+    sql/mysql/01-customers.sql      the same for MySQL 8
+    expected/customers.json         every figure of DQ 0.2.0's indicators for every column, computed here from the rows
+
+The rows come from a fixed seed, so the files are the same at every run. The expected figures follow the SQL of the
+tdq-studio-se indicator definitions (for example, DISTINCT and GROUP BY count NULL as a value), and DQ's own rule for
+median and quartiles (linear interpolation, as PERCENTILE_CONT).
+"""
+
+import datetime as dt
+import json
+import math
+import random
+from decimal import ROUND_HALF_UP, Decimal
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+N = 10_000
+SEED = 2026_11_25
+FREQUENCY_VALUES = 20
+
+rnd = random.Random(SEED)
+
+# ---------------------------------------------------------------------------------------------------------------- data
+
+FIRST = ["Anna", "Erik", "Maria", "Lars", "Karin", "Johan", "Eva", "Per", "Sara", "Anders", "Åsa", "Björn", "Ingrid",
+         "Mikael", "Linnea", "Søren", "Mette", "Jörg", "Helmut", "Aino", "Mikko", "Ola", "Kari", "Emma", "Oliver",
+         "Sofia", "Lukas", "Freja", "Noah", "Ella", "Hugo", "Astrid", "Leo", "Maja", "Elias", "Wilma", "Nils"]
+LAST = ["Andersson", "Johansson", "Karlsson", "Nilsson", "Eriksson", "Larsson", "Olsson", "Persson", "Svensson",
+        "Lind", "Berg", "Hansen", "Jensen", "Nielsen", "Pedersen", "Virtanen", "Korhonen", "Müller", "Schmidt",
+        "Smith", "Jones", "Øberg", "Åkesson", "Lindqvist", "Holm", "Dahl", "Sandberg", "Ek", "Strand", "Wiklund"]
+DOMAINS = ["gmail.com", "outlook.com", "telia.se", "yahoo.com", "hotmail.com", "online.no", "mail.dk", "posti.fi",
+           "web.de", "acme-corp.com", "example.travel"]
+CITIES = {"SE": ["Stockholm", "Göteborg", "Malmö", "Uppsala", "Västerås", "Örebro"],
+          "NO": ["Oslo", "Bergen", "Trondheim", "Stavanger"], "DK": ["København", "Aarhus", "Odense", "Aalborg"],
+          "FI": ["Helsinki", "Espoo", "Tampere", "Turku"], "DE": ["Berlin", "Hamburg", "München", "Köln"],
+          "GB": ["London", "Manchester", "Leeds"], "US": ["New York", "Chicago"], "FR": ["Paris", "Lyon"],
+          "NL": ["Amsterdam", "Utrecht"], "ES": ["Madrid"], "PL": ["Warszawa"]}
+
+
+def shuffled_ids():
+    ids = list(range(1, N + 1))
+    rnd.shuffle(ids)
+    return ids
+
+
+def pick(ids, n):
+    """Takes n ids off the list (each fault lands on its own rows)."""
+    out = ids[:n]
+    del ids[:n]
+    return set(out)
+
+
+def phone_for(country):
+    a, b, c, d = rnd.randint(70, 79), rnd.randint(100, 999), rnd.randint(10, 99), rnd.randint(10, 99)
+    style = rnd.random()
+    code = {"SE": "46", "NO": "47", "DK": "45", "FI": "358", "DE": "49", "GB": "44"}.get(country, "1")
+    if style < 0.50:
+        return f"+{code} {a} {b} {c} {d}"
+    if style < 0.75:
+        return f"+{code} {a}{rnd.randint(0, 9)} {b} {c}{d}"
+    if style < 0.92:
+        return f"0{a}-{b} {c} {d}"
+    if style < 0.98:
+        return f"(0{a}) {b}-{c}{d}"
+    return f"0{a}{b}{c}{d}"
+
+
+def money(x):
+    return Decimal(x).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def make_rows():
+    rows = []
+    countries = (["SE"] * 3412 + ["NO"] * 1980 + ["DK"] * 1544 + ["FI"] * 1201 + ["DE"] * 802 + ["GB"] * 451
+                 + ["US"] * 60 + ["FR"] * 50 + ["NL"] * 45 + ["ES"] * 30 + ["PL"] * 20)
+    # planted country faults: 'UK' (not an ISO code), lower case, 'XX', NULL
+    countries += ["UK"] * 40 + ["se"] * 25 + ["XX"] * 10 + [None] * 330
+    assert len(countries) == N, len(countries)
+    rnd.shuffle(countries)
+
+    ids = shuffled_ids()
+    email_null, email_blank, email_bad = pick(ids, 212), pick(ids, 38), pick(ids, 120)
+    email_dup = pick(ids, 300)  # get a copy of another row's address
+    ids = shuffled_ids()
+    phone_null, phone_blank, phone_bad = pick(ids, 1020), pick(ids, 64), pick(ids, 80)
+    ids = shuffled_ids()
+    birth_null, birth_default, birth_future = pick(ids, 540), pick(ids, 96), pick(ids, 24)
+    ids = shuffled_ids()
+    spend_null, spend_zero = pick(ids, 124), pick(ids, 30)
+    ids = shuffled_ids()
+    first_null, last_padded = pick(ids, 50), pick(ids, 40)
+    ids = shuffled_ids()
+    credit_null, credit_blank, credit_text = pick(ids, 400), pick(ids, 25), pick(ids, 210)
+    ids = shuffled_ids()
+    status_case, status_space, status_inactive, status_blocked = pick(ids, 70), pick(ids, 18), pick(ids, 900), pick(ids, 150)
+    ids = shuffled_ids()
+    points_default = pick(ids, 1800)
+    ids = shuffled_ids()
+    city_null, postal_null, postal_odd = pick(ids, 260), pick(ids, 300), pick(ids, 90)
+
+    for i in range(1, N + 1):
+        country = countries[i - 1]
+        first = None if i in first_null else rnd.choice(FIRST)
+        last = rnd.choice(LAST)
+        if i in last_padded:
+            last = rnd.choice([" ", "  "]) + last if rnd.random() < 0.5 else last + " "
+
+        # e-mail
+        if i in email_null:
+            email = None
+        elif i in email_blank:
+            email = rnd.choice(["", " ", "   "])
+        else:
+            user = f"{(first or 'x').lower()}.{last.strip().lower()}{rnd.randint(1, 999)}"
+            user = user.replace("å", "a").replace("ä", "a").replace("ö", "o").replace("ø", "o").replace("ü", "u")
+            dom = rnd.choice(DOMAINS)
+            if i in email_bad:
+                email = rnd.choice([f"{user}(at){dom}", f"{user}@{dom.split('.')[0]}", f"{user}.{dom}", f"@{dom}",
+                                    f"{user} @{dom}", f"{user}@@{dom}", f"{user.upper()}@{dom.upper()}"])
+            else:
+                email = f"{user}@{dom}"
+        # phone
+        if i in phone_null:
+            phone = None
+        elif i in phone_blank:
+            phone = rnd.choice(["", " "])
+        elif i in phone_bad:
+            phone = rnd.choice(["n/a", "123", "unknown", "0000000000", "+46", "070-ABC 12 34"])
+        else:
+            phone = phone_for(country)
+        # birth date
+        if i in birth_null:
+            birth = None
+        elif i in birth_default:
+            birth = dt.date(1900, 1, 1)
+        elif i in birth_future:
+            birth = dt.date(2031, 5, 14) if rnd.random() < 0.5 else dt.date(2027, rnd.randint(1, 12), rnd.randint(1, 28))
+        else:
+            year = min(2006, max(1935, int(rnd.gauss(1978, 13))))
+            birth = dt.date(year, rnd.randint(1, 12), rnd.randint(1, 28))
+        # city, postal code
+        city = None if i in city_null or country is None else rnd.choice(CITIES.get(country.upper(), ["Stockholm"]))
+        if i in postal_null:
+            postal = None
+        elif i in postal_odd:
+            postal = rnd.choice(["SE-114 55", "11455-", "ABC", "1", "N/A", "114 55 Stockholm"])
+        elif country in ("SE", "se"):
+            postal = f"{rnd.randint(100, 989)} {rnd.randint(10, 99)}"
+        else:
+            postal = f"{rnd.randint(1000, 99999)}"
+        # annual spend
+        if i in spend_null:
+            spend = None
+        elif i in spend_zero:
+            spend = money(0)
+        else:
+            spend = money(min(45000, math.exp(rnd.gauss(7.0, 0.9))))
+        # loyalty points: 0 is the column's default
+        points = 0 if i in points_default else int(rnd.paretovariate(1.6) * 100)
+        # credit limit: numbers kept as text
+        if i in credit_null:
+            credit = None
+        elif i in credit_blank:
+            credit = ""
+        elif i in credit_text:
+            credit = rnd.choice(["n/a", "5,000", "10 000", "5000 SEK", "unlimited", "-", "1e4", "TBD"])
+        else:
+            credit = str(rnd.choice([1000, 2000, 5000, 5000, 10000, 10000, 20000, 50000]))
+            if rnd.random() < 0.15:
+                credit += ".00"
+        # status, default 'active'
+        if i in status_case:
+            status = rnd.choice(["Active", "ACTIVE"])
+        elif i in status_space:
+            status = "active "
+        elif i in status_inactive:
+            status = "inactive"
+        elif i in status_blocked:
+            status = "blocked"
+        else:
+            status = "active"
+        created = dt.datetime(2015, 1, 1) + dt.timedelta(seconds=rnd.randint(0, int((dt.datetime(2026, 11, 1) - dt.datetime(2015, 1, 1)).total_seconds())))
+        rows.append(dict(customer_id=i, first_name=first, last_name=last, email=email, phone=phone, birth_date=birth,
+                         country=country, city=city, postal_code=postal, annual_spend=spend, loyalty_points=points,
+                         credit_limit=credit, status=status, created_at=created))
+
+    # one negative and one very large spend: the summary's range
+    rows[4711]["annual_spend"] = money(-120)
+    rows[815]["annual_spend"] = money(48900)
+    # duplicates: copy addresses of other rows
+    sources = [r["email"] for r in rows if r["email"] and "@" in r["email"] and r["email"].strip()]
+    for i in sorted(email_dup):
+        rows[i - 1]["email"] = rnd.choice(sources[:150])
+    return rows
+
+
+COLUMNS = [
+    # name, PostgreSQL type, MySQL type, kind, default (as SQL text) or None
+    ("customer_id", "INTEGER NOT NULL PRIMARY KEY", "INT NOT NULL PRIMARY KEY", "NUMBER", None),
+    ("first_name", "VARCHAR(40)", "VARCHAR(40)", "TEXT", None),
+    ("last_name", "VARCHAR(60) NOT NULL", "VARCHAR(60) NOT NULL", "TEXT", None),
+    ("email", "VARCHAR(120)", "VARCHAR(120)", "TEXT", None),
+    ("phone", "VARCHAR(30)", "VARCHAR(30)", "TEXT", None),
+    ("birth_date", "DATE", "DATE", "DATE", None),
+    ("country", "CHAR(2)", "CHAR(2)", "TEXT", None),
+    ("city", "VARCHAR(60)", "VARCHAR(60)", "TEXT", None),
+    ("postal_code", "VARCHAR(20)", "VARCHAR(20)", "TEXT", None),
+    ("annual_spend", "NUMERIC(12,2)", "DECIMAL(12,2)", "NUMBER", None),
+    ("loyalty_points", "INTEGER NOT NULL DEFAULT 0", "INT NOT NULL DEFAULT 0", "NUMBER", "0"),
+    ("credit_limit", "VARCHAR(20)", "VARCHAR(20)", "TEXT", None),
+    ("status", "VARCHAR(12) NOT NULL DEFAULT 'active'", "VARCHAR(12) NOT NULL DEFAULT 'active'", "TEXT", "active"),
+    ("created_at", "TIMESTAMP NOT NULL", "DATETIME NOT NULL", "DATE", None),
+]
+
+
+def sql_value(v):
+    if v is None:
+        return "NULL"
+    if isinstance(v, (int, Decimal)):
+        return str(v)
+    if isinstance(v, dt.datetime):
+        return f"'{v:%Y-%m-%d %H:%M:%S}'"
+    if isinstance(v, dt.date):
+        return f"'{v:%Y-%m-%d}'"
+    return "'" + str(v).replace("'", "''") + "'"
+
+
+HEADER = """-- Talaxia Data Quality test kit: the sample table `customers`, 10,000 rows with planted faults.
+-- Made by tools/dq-test-kit/generate.py (seed {seed}); do not edit, run the script again.
+-- Planted: nulls, blanks, duplicate and badly formed e-mails, phone numbers in many formats and some not phone numbers,
+-- birth dates at the default 1900-01-01 and in the future, ISO country codes that are not ('UK', 'XX', 'se'), a
+-- negative spend, numbers stored as text (credit_limit), status values that differ by case or a trailing space.
+"""
+
+
+def write_sql(rows):
+    names = ", ".join(c[0] for c in COLUMNS)
+    batches = [rows[i:i + 500] for i in range(0, len(rows), 500)]
+
+    def inserts():
+        out = []
+        for b in batches:
+            values = ",\n".join("(" + ", ".join(sql_value(r[c[0]]) for c in COLUMNS) + ")" for r in b)
+            out.append(f"INSERT INTO customers ({names}) VALUES\n{values};\n")
+        return "".join(out)
+
+    body = inserts()
+    pg_cols = ",\n".join(f"    {c[0]} {c[1]}" for c in COLUMNS)
+    pg = HEADER.format(seed=SEED) + f"""
+CREATE TABLE customers (
+{pg_cols}
+);
+COMMENT ON TABLE customers IS 'Data Quality test kit: customers with planted faults (tools/dq-test-kit)';
+
+{body}
+-- profiling only reads: a user that can only read, to test with
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'dq_reader') THEN
+    CREATE ROLE dq_reader LOGIN PASSWORD 'dq_reader';
+  END IF;
+END $$;
+GRANT USAGE ON SCHEMA public TO dq_reader;
+GRANT SELECT ON customers TO dq_reader;
+ANALYZE customers;
+"""
+    my_cols = ",\n".join(f"    {c[0]} {c[2]}" for c in COLUMNS)
+    my = HEADER.format(seed=SEED) + f"""-- utf8mb4_0900_bin: compares as PostgreSQL does ('Active' <> 'active', 'active ' <> 'active'), so both databases
+-- give the same figures. With MySQL's default collation (utf8mb4_0900_ai_ci) values differing only by case count as one.
+SET NAMES utf8mb4;
+CREATE TABLE customers (
+{my_cols}
+) DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_bin COMMENT = 'Data Quality test kit: customers with planted faults (tools/dq-test-kit)';
+
+{body}
+-- profiling only reads: a user that can only read, to test with
+CREATE USER IF NOT EXISTS 'dq_reader'@'%' IDENTIFIED BY 'dq_reader';
+GRANT SELECT ON customers TO 'dq_reader'@'%';
+ANALYZE TABLE customers;
+"""
+    for path, text in ((HERE / "sql/postgres/01-customers.sql", pg), (HERE / "sql/mysql/01-customers.sql", my)):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+
+# ---------------------------------------------------------------------------------------------------- expected figures
+
+def text_of(v, kind, name):
+    """The value as the database gives it back (CHAR(2) without its padding)."""
+    if v is None:
+        return None
+    if name == "country":
+        return v.rstrip(" ")
+    return v
+
+
+def blank(v):
+    return v is not None and v.strip(" ") == ""
+
+
+def num(x):
+    """A figure for the JSON: whole numbers as integers, others as text with up to 6 decimals."""
+    if isinstance(x, Decimal):
+        if x == x.to_integral_value():
+            return int(x)
+        return format(x.quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP).normalize(), "f")
+    return x
+
+
+def percentile(sorted_values, p):
+    n = len(sorted_values)
+    pos = Decimal(p) * (n - 1)
+    lo = int(pos)
+    frac = pos - lo
+    a = Decimal(sorted_values[lo])
+    if lo + 1 >= n or frac == 0:
+        return a
+    return a + frac * (Decimal(sorted_values[lo + 1]) - a)
+
+
+def shown(v):
+    if v is None:
+        return None
+    if isinstance(v, dt.datetime):
+        return f"{v:%Y-%m-%d %H:%M:%S}"
+    if isinstance(v, dt.date):
+        return f"{v:%Y-%m-%d}"
+    return str(v)
+
+
+def expected(rows):
+    out = {"table": "customers", "rows": N, "frequencyValues": FREQUENCY_VALUES, "columns": {}}
+    for name, _, _, kind, default in COLUMNS:
+        values = [text_of(r[name], kind, name) if kind == "TEXT" else r[name] for r in rows]
+        e = {"kind": kind}
+        nulls = sum(v is None for v in values)
+        e["nullCount"] = nulls
+        counts = {}
+        for v in values:
+            counts[v] = counts.get(v, 0) + 1
+        e["distinctCount"] = len(counts)  # NULL counts as one value, as SELECT DISTINCT does
+        e["uniqueCount"] = sum(1 for c in counts.values() if c == 1)
+        e["duplicateCount"] = sum(1 for c in counts.values() if c > 1)
+        if default is not None:
+            e["defaultValue"] = default
+            e["defaultValueCount"] = sum(1 for v in values if v is not None and str(v) == default)
+        if kind == "TEXT":
+            e["blankCount"] = sum(blank(v) for v in values)
+            lengths = {
+                "": [len(v) for v in values if v is not None and not blank(v)],
+                "WithBlank": [len(v) for v in values if v is not None],
+                "WithNull": [len(v or "") for v in values if not blank(v)],
+                "WithBlankAndNull": [len(v or "") for v in values],
+            }
+            for suffix, ls in lengths.items():
+                if ls:
+                    e["minLength" + suffix] = min(ls)
+                    e["maxLength" + suffix] = max(ls)
+                    e["avgLength" + suffix] = num(Decimal(sum(ls)) / Decimal(len(ls)))
+        present = sorted(v for v in values if v is not None)
+        if kind == "NUMBER":
+            dec = [Decimal(v) for v in present]
+            e["minimum"], e["maximum"] = num(dec[0]), num(dec[-1])
+            e["sum"] = num(sum(dec))
+            e["mean"] = num(sum(dec) / len(dec))
+            e["lowerQuartile"] = num(percentile(dec, "0.25"))
+            e["median"] = num(percentile(dec, "0.5"))
+            e["upperQuartile"] = num(percentile(dec, "0.75"))
+            e["iqr"] = num(percentile(dec, "0.75") - percentile(dec, "0.25"))
+            e["range"] = num(dec[-1] - dec[0])
+        if kind == "DATE":
+            e["minimum"], e["maximum"] = shown(present[0]), shown(present[-1])
+        ranked = sorted(counts.items(), key=lambda kv: -kv[1])
+        e["frequencyTable"] = [[shown(v), c] for v, c in ranked[:FREQUENCY_VALUES]]
+        e["lowFrequencyTable"] = [[shown(v), c] for v, c in sorted(counts.items(), key=lambda kv: kv[1])[:FREQUENCY_VALUES]]
+        out["columns"][name] = e
+    path = HERE / "expected/customers.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    return out
+
+
+if __name__ == "__main__":
+    rows = make_rows()
+    write_sql(rows)
+    e = expected(rows)
+    for name, c in e["columns"].items():
+        print(f"{name:15} nulls {c['nullCount']:5}  blanks {c.get('blankCount', '-'):>5}  distinct {c['distinctCount']:6}  duplicates {c['duplicateCount']:5}")

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { App } from "./App";
@@ -52,6 +52,9 @@ describe("routes", () => {
     expect(parse("#/p/12/connections")).toEqual({ page: "connections", project: 12 });
     expect(parse("#/p/12/connections/3")).toEqual({ page: "connection", project: 12, connection: 3 });
     expect(parse("#/admin/audit")).toEqual({ page: "admin", tab: "audit" });
+    expect(parse("#/p/12/analyses/5")).toEqual({ page: "analysis", project: 12, analysis: 5, tab: "results" });
+    expect(parse("#/p/12/analyses/5/indicators")).toEqual({ page: "analysis", project: 12, analysis: 5, tab: "indicators" });
+    expect(parse("#/p/12/analyses/5/runs/9")).toEqual({ page: "analysis", project: 12, analysis: 5, tab: "results", run: 9 });
     expect(parse("#/admin/nothing")).toEqual({ page: "admin", tab: "users" });
     expect(parse("")).toEqual({ page: "start" });
   });
@@ -119,6 +122,7 @@ describe("the app", () => {
       body: { id: 7, name: "Customer 360", archived: false, role: "STEWARD", connections: 0, members: [{ userId: 2, username: "sam", displayName: "Sam", enabled: true, role: "STEWARD", addedAt: "2026-11-24T10:00:00Z", addedBy: "admin" }] },
     });
     routes["/api/projects/7/connections"] = () => ({ status: 200, body: [] });
+    routes["/api/projects/7/analyses"] = () => ({ status: 200, body: { analyses: [], runs: { total: 0, succeeded: 0, failed: 0, running: 0 } } });
 
     render(<App />);
     expect(await screen.findByText("Acme production")).toBeInTheDocument();
@@ -132,8 +136,10 @@ describe("the app", () => {
     await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
     await waitFor(() => expect(window.location.hash).toBe("#/p/7"));
     expect(await screen.findByRole("heading", { name: "Customer 360" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Connections/ })).toBeInTheDocument();
+    expect(within(screen.getByRole("complementary", { name: "Explorer" })).getByRole("link", { name: /Connections/ })).toBeInTheDocument();
     expect(screen.getAllByText("Data Steward").length).toBeGreaterThan(0);
+    // no connection yet: New analysis waits for one
+    expect(screen.getByText(/First add a connection in/)).toBeInTheDocument();
   });
 
   test("a Viewer sees no Connections in the Explorer", async () => {
@@ -142,9 +148,11 @@ describe("the app", () => {
     routes["/api/instance"] = () => ({ status: 200, body: { name: "", studioLink: "" } });
     routes["/api/projects"] = () => ({ status: 200, body: [{ id: 7, name: "Customer 360", role: "VIEWER" }] });
     routes["/api/projects/7"] = () => ({ status: 200, body: { id: 7, name: "Customer 360", archived: false, role: "VIEWER", connections: 2, members: [] } });
+    routes["/api/projects/7/analyses"] = () => ({ status: 200, body: { analyses: [], runs: { total: 0, succeeded: 0, failed: 0, running: 0 } } });
     render(<App />);
     expect(await screen.findByRole("heading", { name: "Customer 360" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Connections/ })).toBeNull();
-    expect(screen.getByText("managed by the Data Stewards")).toBeInTheDocument();
+    expect(screen.getByText("A Data Steward creates them; their results show here.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "New analysis…" })).toBeNull();
   });
 });

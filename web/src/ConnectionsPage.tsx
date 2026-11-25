@@ -68,6 +68,7 @@ export function ConnectionsPage({ project, onChanged }: { project: MyProject; on
                 <th>SQL flavour</th>
                 <th>Host or JDBC URL</th>
                 <th>Label</th>
+                <th className="num">Used by</th>
                 <th>Last test</th>
                 <th>Changed</th>
               </tr>
@@ -84,6 +85,7 @@ export function ConnectionsPage({ project, onChanged }: { project: MyProject; on
                   <td>{c.flavourLabel}</td>
                   <td className="mono">{c.form === "KNOWN" ? `${c.host}:${c.port} / ${c.database}` : c.url}</td>
                   <td>{c.label && <span className="pill">{c.label}</span>}</td>
+                  <td className="num">{c.usedBy ? `${c.usedBy} analys${c.usedBy === 1 ? "is" : "es"}` : <span className="faint">—</span>}</td>
                   <td>
                     <TestBadge c={c} />
                   </td>

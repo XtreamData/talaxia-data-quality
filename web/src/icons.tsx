@@ -33,3 +33,10 @@ export const FolderIcon = () => (
     <path d="M1.5 4.5a1 1 0 0 1 1-1h3.6l1.4 1.5h6a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" strokeWidth="1.2" />
   </svg>
 );
+
+export const ChartIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+    <rect x="2" y="2" width="12" height="12" rx="2" fill="none" stroke="#1d659f" strokeWidth="1.2" />
+    <path d="M5 11V8M8 11V5M11 11V7" stroke="#1d659f" strokeWidth="1.4" strokeLinecap="round" />
+  </svg>
+);
