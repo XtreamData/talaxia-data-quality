@@ -4,7 +4,7 @@ Profiling the tables of databases: which values are missing, duplicated, out of 
 application beside [Talaxia Web Studio](https://github.com/XtreamData/talaxia-web-studio) and the
 [Talaxia Ops Center](https://github.com/XtreamData/talaxia-ops-center).
 
-Version **0.2.1** (see [CHANGELOG.md](CHANGELOG.md)). Status: **prototype, stage 1 in progress**. While it is a
+Version **0.3.0** (see [CHANGELOG.md](CHANGELOG.md)). Status: **prototype, stage 1 in progress**. While it is a
 prototype, Data Quality stands alone: its own users, roles, projects and storage (one SQLite file). It borrows one thing
 from Talaxia: the JDBC drivers, which the studio keeps and administrators upload in the Ops Center. Joining the Ops
 Center (one sign-in, users, projects, settings, audit trail) comes after the prototype.
@@ -19,7 +19,7 @@ indicators and patterns come from Talaxie Open Studio for Data Quality
 |---|---|---|
 | 0.1.0 | App, SQLite storage, sign-in, Administration (users, projects and roles, settings, backups, audit log), Explorer, connections (known databases and generic JDBC with a SQL flavour, Test connection, tables and columns), drivers from the studio | done |
 | 0.2.0 | Column analysis: editor, run, results; simple, text and summary statistics, value frequency; test kit on PostgreSQL and MySQL | done |
-| 0.3.0 | Pattern and date frequency, pattern matching and the pattern library; drill-down to rows; history and compare; test kit with patterns and drill-down | in progress |
+| 0.3.0 | Pattern and date frequency, pattern matching and the pattern library; drill-down to rows; history and compare; test kit with patterns and drill-down | done |
 | later | CSV export; test kit on Oracle, SQL Server, Snowflake | not planned yet |
 
 ## Install with Docker Compose
