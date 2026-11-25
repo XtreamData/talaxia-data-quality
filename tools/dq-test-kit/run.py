@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """The Data Quality test kit: profiles the sample table `customers` on PostgreSQL and MySQL through Data Quality's API
-and compares every figure with expected/customers.json.
+and compares every figure with expected/customers.json; then runs the redundancy analysis orders → customers (on each
+database, and across them: orders on PostgreSQL, customers on MySQL) and the dependency analysis of customers, and
+compares them with expected/relations.json.
 
     python3 tools/dq-test-kit/run.py --password <admin password>
 
@@ -197,6 +199,102 @@ def drill(api, pid, detail, expected, refs):
     return problems
 
 
+def upsert(api, pid, body):
+    analyses = {a["name"]: a for a in api.call("GET", f"/api/projects/{pid}/analyses")["analyses"]}
+    if body["name"] in analyses:
+        return api.call("PUT", f"/api/projects/{pid}/analyses/{analyses[body['name']]['id']}", body)
+    return api.call("POST", f"/api/projects/{pid}/analyses", body)
+
+
+def run_to_end(api, pid, analysis):
+    run = api.call("POST", f"/api/projects/{pid}/analyses/{analysis['id']}/runs")
+    started = time.time()
+    while True:
+        detail = api.call("GET", f"/api/projects/{pid}/runs/{run['id']}")
+        if detail["run"]["status"] not in ("QUEUED", "RUNNING"):
+            return detail
+        if time.time() - started > 1800:
+            raise SystemExit("The run did not end within 30 minutes.")
+        time.sleep(1)
+
+
+def where(db):
+    return {"containerKind": "schema", "container": "public"} if db == "postgres" else {"containerKind": "catalog", "container": "samples"}
+
+
+def check_figures(detail, column, expected):
+    figures = {(r["column"], r["indicator"]): r for r in detail["results"]}
+    problems = []
+    for key, want in expected.items():
+        if key in ("fd:largest", "splits"):
+            continue
+        r = figures.get((column, key))
+        if r is None:
+            problems.append(f"{column or '(table)'}.{key}: missing")
+        elif not r["ok"]:
+            problems.append(f"{column or '(table)'}.{key}: failed: {r['error']}")
+        elif not same(want, r["value"]):
+            problems.append(f"{column or '(table)'}.{key}: {r['value']} expected {want}")
+    return len(expected), problems
+
+
+def redundancy(api, pid, name, conn_a, db_a, conn_b, db_b, rel):
+    """orders (A) in customers (B) and back; the rows behind not found and null keys."""
+    body = {"name": name, "folder": "Test kit", "kind": "redundancy", "connectionId": conn_a, "table": "orders", "columns": [], **where(db_a),
+            "redundancy": {"connectionId": conn_b, "table": "customers", "columnsA": ["customer_id"], "columnsB": ["customer_id"],
+                           "directions": "BOTH", **where(db_b)}}
+    detail = run_to_end(api, pid, upsert(api, pid, body))
+    r = detail["run"]
+    print(f"  {name}: run {r['id']} {r['status']} in {r['millis'] / 1000:.1f} s, score {r.get('score') or 0:.2f} %")
+    want = rel["redundancy"]
+    checked, problems = check_figures(detail, "", want)
+    for direction, kind, count, test in (("ab", "notFound", want["red:ab:notFound"], lambda v: v is not None and int(v) > 10000),
+                                         ("ab", "nullKey", want["red:ab:nullKey"], lambda v: v is None),
+                                         ("ba", "notFound", want["red:ba:notFound"], None)):
+        rows = api.call("POST", f"/api/projects/{pid}/runs/{r['id']}/rows", {"column": direction, "kind": kind})
+        if len(rows["rows"]) != min(count, 100) or rows["more"] != (count > 100):
+            problems.append(f"rows behind {direction} {kind}: {len(rows['rows'])} rows, more {rows['more']}; expected {min(count, 100)}")
+        if test:
+            at = [c.lower() for c in rows["columns"]].index("customer_id")
+            bad = [x[at] for x in rows["rows"] if not test(x[at])]
+            if bad:
+                problems.append(f"rows behind {direction} {kind}: wrong customer_id {bad[:3]}")
+        checked += 1
+    return checked, problems
+
+
+def dependency(api, pid, db, conn, rel):
+    pairs = [{"determinant": k.split(" \u2192 ")[0], "dependent": k.split(" \u2192 ")[1]} for k in rel["dependency"]]
+    body = {"name": f"Customer dependencies on {db}", "folder": "Test kit", "kind": "dependency", "connectionId": conn, "table": "customers",
+            "columns": [], "frequencyValues": rel["frequencyValues"], "dependency": {"pairs": pairs}, **where(db)}
+    detail = run_to_end(api, pid, upsert(api, pid, body))
+    r = detail["run"]
+    print(f"  {body['name']}: run {r['id']} {r['status']} in {r['millis'] / 1000:.1f} s, score {r.get('score') or 0:.4f} %")
+    checked, problems = 0, []
+    for key, want in rel["dependency"].items():
+        n, p = check_figures(detail, key, want)
+        checked += n
+        problems += p
+        got = detail["values"].get(key, {}).get("fd:largest")
+        if want["fd:largest"]:
+            if got is None:
+                problems.append(f"{key} largest conflicts: missing")
+                continue
+            problems += compare_frequency(f"{key} largest conflicts", want["fd:largest"], got)
+            for k, v in enumerate(got):
+                split = want["splits"].get(v.get("value"))
+                actual = sorted([[x.get("value"), x["count"]] for x in detail["values"][key].get(f"fd:split:{k}", [])], key=lambda x: (-x[1], str(x[0])))
+                if split is not None and actual != split:
+                    problems.append(f"{key} conflict {v.get('value')}: {actual} expected {split}")
+                checked += 1
+            first = got[0]
+            rows = api.call("POST", f"/api/projects/{pid}/runs/{r['id']}/rows", {"column": key, "kind": "conflict", "value": first["value"]})
+            if len(rows["rows"]) != min(first["count"], 100):
+                problems.append(f"rows behind conflict {first['value']}: {len(rows['rows'])} expected {first['count']}")
+            checked += 1
+    return checked, problems
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--url", default="http://localhost:8090")
@@ -221,6 +319,8 @@ def main():
     print(f"Project {PROJECT} ({pid}) on {args.url}")
 
     refs = pattern_refs(api, pid, expected)
+    rel = json.loads((HERE / "expected/relations.json").read_text(encoding="utf-8"))
+    connected = {}
     failed = False
     for db in [d.strip() for d in args.databases.split(",") if d.strip()]:
         body = connection_body(db, args)
@@ -235,27 +335,14 @@ def main():
             failed = True
             continue
         print(f"  {db}: {test['product']} {test['productVersion']}" + ("  (warning: this user can write)" if test.get("canWrite") else ""))
+        connected[db] = conn["id"]
 
         kind, container = ("schema", "public") if db == "postgres" else ("catalog", "samples")
         q = f"kind={kind}&container={container}&table=customers"
         columns = api.call("GET", f"/api/projects/{pid}/connections/{conn['id']}/columns?{q}")
         indicators = api.call("GET", f"/api/indicators?flavour={urllib.request.quote(conn['flavour'])}")
         body = analysis_body(db, conn["id"], columns, indicators, expected, refs)
-        analyses = {a["name"]: a for a in api.call("GET", f"/api/projects/{pid}/analyses")["analyses"]}
-        if body["name"] in analyses:
-            analysis = api.call("PUT", f"/api/projects/{pid}/analyses/{analyses[body['name']]['id']}", body)
-        else:
-            analysis = api.call("POST", f"/api/projects/{pid}/analyses", body)
-
-        run = api.call("POST", f"/api/projects/{pid}/analyses/{analysis['id']}/runs")
-        started = time.time()
-        while True:
-            detail = api.call("GET", f"/api/projects/{pid}/runs/{run['id']}")
-            if detail["run"]["status"] not in ("QUEUED", "RUNNING"):
-                break
-            if time.time() - started > 1800:
-                raise SystemExit("The run did not end within 30 minutes.")
-            time.sleep(1)
+        detail = run_to_end(api, pid, upsert(api, pid, body))
         r = detail["run"]
         print(f"  {db}: run {r['id']} {r['status']} in {r['millis'] / 1000:.1f} s, {r['queriesTotal']} queries, score {r['score']:.1f} %"
               if r.get("score") is not None else f"  {db}: run {r['id']} {r['status']}: {r.get('message')}")
@@ -268,7 +355,26 @@ def main():
                 print("    - " + x)
         else:
             print(f"  {db}: all {checked} figures match")
+
+        # 0.4.0: redundancy and functional dependency
+        n1, p1 = redundancy(api, pid, f"Orders to customers on {db}", conn["id"], db, conn["id"], db, rel)
+        n2, p2 = dependency(api, pid, db, conn["id"], rel)
+        failed |= report(db + " redundancy and dependency", n1 + n2, p1 + p2)
+
+    if "postgres" in connected and "mysql" in connected:
+        n, p = redundancy(api, pid, "Orders on postgres to customers on mysql", connected["postgres"], "postgres", connected["mysql"], "mysql", rel)
+        failed |= report("across connections", n, p)
     sys.exit(1 if failed else 0)
+
+
+def report(what, checked, problems):
+    if problems:
+        print(f"  {what}: {len(problems)} of {checked} figures differ:")
+        for x in problems:
+            print("    - " + x)
+        return True
+    print(f"  {what}: all {checked} figures match")
+    return False
 
 
 if __name__ == "__main__":

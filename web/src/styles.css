@@ -293,3 +293,19 @@ td.worse { color: var(--err); font-weight: 600; }
 .lib-tree .caret { width: 12px; color: var(--muted); }
 .tester { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
 .tester textarea { width: 100%; }
+
+/* 0.4.0: kinds of analysis */
+.kinds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.kind { border: 1px solid var(--line); border-radius: 10px; padding: 16px; background: var(--panel); display: flex; flex-direction: column; gap: 8px; text-align: left; font: inherit; color: inherit; cursor: pointer; align-items: flex-start; }
+.kind:hover:not(:disabled) { border-color: var(--accent); }
+.kind.sel { border: 2px solid var(--accent); background: var(--accent-soft); padding: 15px; }
+.kind:disabled { cursor: default; opacity: 0.6; }
+.kind.later { border-style: dashed; color: var(--faint); cursor: default; }
+.kind-icon { font-size: 22px; color: var(--accent); line-height: 1; }
+.kind-glyph { width: 16px; text-align: center; color: var(--accent); flex: none; }
+.kind-steps { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 14px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; font-size: 13px; }
+.stackbar { display: flex; height: 22px; border-radius: 5px; overflow: hidden; background: var(--panel-2); }
+.stackbar span { display: block; height: 100%; min-width: 2px; }
+.swatch { display: inline-block; width: 9px; height: 9px; border-radius: 2px; vertical-align: middle; margin-right: 4px; }
+.chip { background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font-size: 13px; }
+pre.sql { font-family: var(--font-mono); font-size: 11.5px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; white-space: pre-wrap; word-break: break-word; margin: 6px 0 0; }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ROLE_LABEL, type AnalysisRow, type Me, type MyProject } from "./api";
 import { AnalysisPage } from "./analyses/AnalysisPage";
-import { NewAnalysisDialog } from "./analyses/NewAnalysisDialog";
+import { kindIcon, kindLabel, NewAnalysisFlow } from "./analyses/Relations";
 import { PatternsPage } from "./analyses/PatternsPage";
 import { AboutDialog } from "./AboutDialog";
 import { AdminPages } from "./admin/AdminPages";
@@ -283,7 +283,7 @@ export function Shell({ me, onMeChanged, onSignedOut }: { me: Me; onMeChanged: (
         <main className="main">{page}</main>
       </div>
       {newAnalysis && project && (
-        <NewAnalysisDialog
+        <NewAnalysisFlow
           project={project.id}
           folders={folders}
           folder={route.page === "analysis" ? analyses?.find((a) => a.id === route.analysis)?.folder : undefined}
@@ -336,9 +336,9 @@ function Tree({ rows, project, current }: { rows: AnalysisRow[]; project: number
               href={href({ page: "analysis", project, analysis: i.row.id, tab: "results" })}
               className={current === i.row.id ? "sel" : ""}
               style={{ paddingLeft: 8 + i.depth * 16 }}
-              title={`${i.row.connectionName} · ${i.row.table}`}
+              title={`${kindLabel(i.row.kind)} · ${i.row.connectionName} · ${i.row.table}`}
             >
-              <ChartIcon />
+              {!i.row.kind || i.row.kind === "column" ? <ChartIcon /> : <span className="kind-glyph" aria-hidden="true">{kindIcon(i.row.kind)}</span>}
               <span className="ellipsis">{i.row.name}</span>
             </a>
           </li>

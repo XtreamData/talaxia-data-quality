@@ -16,10 +16,15 @@ public interface Runner {
 
     /**
      * What to run. containerKind: schema, catalog or none; parallel: queries at a time; queryTimeoutSeconds: each query's
-     * limit.
+     * limit. targetB, flavourB: the connection of a redundancy analysis's table B when it is another connection (else
+     * null: B is read through the analysis's own connection).
      */
     record Job(long runId, Jdbc.Target target, String flavour, String containerKind, String container, String table, Analyses.Definition definition,
-            int parallel, int queryTimeoutSeconds, java.util.Map<String, Patterns.Pattern> patterns) {
+            int parallel, int queryTimeoutSeconds, java.util.Map<String, Patterns.Pattern> patterns, Jdbc.Target targetB, String flavourB) {
+        Job(long runId, Jdbc.Target target, String flavour, String containerKind, String container, String table, Analyses.Definition definition,
+                int parallel, int queryTimeoutSeconds, java.util.Map<String, Patterns.Pattern> patterns) {
+            this(runId, target, flavour, containerKind, container, table, definition, parallel, queryTimeoutSeconds, patterns, null, null);
+        }
     }
 
     /** What the runner reports, as it goes. */

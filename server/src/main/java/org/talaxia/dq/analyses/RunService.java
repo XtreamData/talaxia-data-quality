@@ -119,8 +119,16 @@ public class RunService {
             for (Analyses.ColumnDef col : d.columns()) {
                 for (String ref : col.patternRefs()) patterns.find(a.projectId(), ref).ifPresent(p -> used.put(ref, p));
             }
+            Jdbc.Target targetB = null;
+            String flavourB = null;
+            if (d.redundancy() != null && d.redundancy().connectionId() != a.connectionId()) {
+                Connections.Stored cb = connections.find(a.projectId(), d.redundancy().connectionId())
+                        .orElseThrow(() -> new IllegalStateException("The connection of table B is gone."));
+                targetB = new Jdbc.Target(cb.url(), cb.driver(), cb.driverClass(), cb.username(), secrets.decrypt(cb.passwordEnc()), cb.schema());
+                flavourB = cb.flavour();
+            }
             Runner.Job job = new Runner.Job(r.id(), target, c.flavour(), a.containerKind(), a.container(), a.table(), d,
-                    Math.max(1, settings.number("queriesPerAnalysis")), Math.max(1, settings.number("queryTimeoutMinutes")) * 60, used);
+                    Math.max(1, settings.number("queriesPerAnalysis")), Math.max(1, settings.number("queryTimeoutMinutes")) * 60, used, targetB, flavourB);
             runner.run(job, new Runner.Listener() {
                 @Override
                 public void started(String product, int queries) {
@@ -144,7 +152,7 @@ public class RunService {
             }, stop);
             Runs.Run now = runs.find(r.id()).orElseThrow();
             String why = timedOut.get(r.id());
-            Double score = scores(now.rowCount(), runs.results(r.id())).get("");
+            Double score = scores(d, now.rowCount(), runs.results(r.id())).get("");
             if (why != null && why.startsWith("stop:")) {
                 runs.ended(r.id(), Runs.Status.STOPPED, "Stopped by " + why.substring(5) + ".", score, why.substring(5));
             } else if (why != null) {
@@ -168,7 +176,46 @@ public class RunService {
     }
 
     /**
-     * The score: the share of checked values that pass, in percent. A column is checked when its null count ran: its
+     * The scores of a run, by kind. Redundancy: the share of A's rows whose key B has (B's rows in A when only that
+     * direction runs; the other direction is informational). Functional dependency: each dependency's strength, and their
+     * mean. Column analysis: below.
+     */
+    public static Map<String, Double> scores(Analyses.Definition d, Long rows, List<Runs.Result> results) {
+        String kind = Analyses.Definition.kindOf(d);
+        if ("column".equals(kind)) return scores(rows, results);
+        Map<String, Double> out = new LinkedHashMap<>();
+        Map<String, String> f = new LinkedHashMap<>();
+        for (Runs.Result r : results) {
+            if (r.ok() && r.value() != null) f.put(r.column() + "\u0000" + r.indicator(), r.value());
+        }
+        if ("redundancy".equals(kind)) {
+            for (String dir : List.of("ab", "ba")) {
+                String total = f.get("\u0000red:" + dir + ":rows");
+                String found = f.get("\u0000red:" + dir + ":found");
+                if (total == null || found == null) continue;
+                long t = Long.parseLong(total);
+                if (t > 0) out.put(dir, 100.0 * Long.parseLong(found) / t);
+            }
+            String main = d.redundancy().ab() ? "ab" : "ba";
+            if (out.containsKey(main)) out.put("", out.get(main));
+            return out;
+        }
+        double sum = 0;
+        int n = 0;
+        for (Analyses.Pair p : d.dependency().pairs()) {
+            String v = f.get(p.key() + "\u0000fd:strength");
+            if (v == null) continue;
+            double x = Double.parseDouble(v);
+            out.put(p.key(), x);
+            sum += x;
+            n++;
+        }
+        if (n > 0) out.put("", sum / n);
+        return out;
+    }
+
+    /**
+     * The score of a column analysis: the share of checked values that pass, in percent. A column is checked when its null count ran: its
      * values pass when not null, (text, with blank count) not blank, and match one of the column's patterns: a column's
      * patterns are alternatives (a national or an international phone number), so the values that match none are counted
      * as those of the pattern most values match. "" is the table's score.

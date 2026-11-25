@@ -24,6 +24,7 @@ import { go, href, type AnalysisTab } from "../route";
 import { IndicatorGrid, patternIndex, queryCount } from "./IndicatorGrid";
 import { ColumnPicker, FolderInput, toDef } from "./NewAnalysisDialog";
 import { label as indicatorLabel, Progress, ResultsView, RunBadge, STATUS_LABEL } from "./Results";
+import { DependencyResults, kindIcon, kindLabel, RedundancyResults, RELATION_LABELS, RelationSetupTab } from "./Relations";
 
 export function changed() {
   window.dispatchEvent(new Event("dq-analyses-changed"));
@@ -33,6 +34,9 @@ function body(a: AnalysisView, patch: Partial<AnalysisBody> = {}): AnalysisBody 
   return {
     name: a.name,
     folder: a.folder,
+    kind: a.kind,
+    redundancy: a.definition.redundancy ?? undefined,
+    dependency: a.definition.dependency ?? undefined,
     connectionId: a.connectionId,
     containerKind: a.containerKind,
     container: a.container,
@@ -51,6 +55,13 @@ const TABS: [AnalysisTab, string][] = [
   ["options", "Options"],
   ["history", "History"],
 ];
+
+/** The tabs of a kind: redundancy and dependency have no indicators; their source tab says what they compare. */
+function tabs(kind: AnalysisView["kind"]): [AnalysisTab, string][] {
+  if (kind === "redundancy") return TABS.filter(([t]) => t !== "indicators").map(([t, l]) => [t, t === "source" ? "Tables and keys" : l]);
+  if (kind === "dependency") return TABS.filter(([t]) => t !== "indicators").map(([t, l]) => [t, t === "source" ? "Table and dependencies" : l]);
+  return TABS;
+}
 
 /** An analysis: its results (the last run, or the one picked), its source, indicators, options and history; Run. */
 export function AnalysisPage({
@@ -135,7 +146,7 @@ export function AnalysisPage({
   }, [active, project.id, detail?.run.id, load]);
 
   const labels = useMemo(() => {
-    const m: Record<string, string> = { rowCount: "Row count" };
+    const m: Record<string, string> = { rowCount: "Row count", ...RELATION_LABELS };
     catalog?.groups.forEach((g) => g.indicators.forEach((i) => (m[i.id] = i.label)));
     return m;
   }, [catalog]);
@@ -177,6 +188,16 @@ export function AnalysisPage({
   if (error && !a) return <div className="page"><div className="error">{error}</div></div>;
   if (!a) return null;
   const running = a.activeRun ?? (active ? detail?.run : undefined);
+  const kind = a.kind ?? "column";
+  const relation = kind === "redundancy" || kind === "dependency";
+  const red = a.definition.redundancy;
+  const size =
+    kind === "redundancy" && red
+      ? `${red.columnsA.length} key column${red.columnsA.length === 1 ? "" : "s"} · in ${red.container ? red.container + "." : ""}${red.table}`
+      : kind === "dependency"
+        ? `${a.definition.dependency?.pairs.length ?? 0} dependenc${a.definition.dependency?.pairs.length === 1 ? "y" : "ies"}`
+        : `${a.definition.columns.length} columns`;
+  const tab2 = relation && tab === "indicators" ? "results" : tab;
 
   return (
     <div className="page">
@@ -186,14 +207,18 @@ export function AnalysisPage({
             <a href={href({ page: "home", project: project.id })}>Analyses</a>
             {a.folder && ` › ${a.folder.split("/").join(" › ")}`} ›
           </div>
-          <h1>{a.name}</h1>
+          <h1 style={{ display: "flex", gap: 10, alignItems: "center" }}>
+            {relation && <span className="kind-icon" aria-hidden="true">{kindIcon(kind)}</span>}
+            {a.name}
+            {relation && <span className="pill">{kindLabel(kind)}</span>}
+          </h1>
           <div className="muted small" style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
             <span className="mono">{a.connectionName}</span> {a.connectionLabel && <span className="pill">{a.connectionLabel}</span>} ·
             <span className="mono">
               {a.container ? `${a.container}.` : ""}
               {a.table}
             </span>
-            · {a.definition.columns.length} columns · version {a.version}, changed by {a.updatedBy} <span title={fullDate(a.updatedAt)}>{shortDate(a.updatedAt)}</span>
+            · {size} · version {a.version}, changed by {a.updatedBy} <span title={fullDate(a.updatedAt)}>{shortDate(a.updatedAt)}</span>
           </div>
         </div>
         <div className="actions">
@@ -221,19 +246,23 @@ export function AnalysisPage({
         </div>
       </div>
       <nav className="tabs" aria-label="Analysis">
-        {TABS.map(([t, label]) => (
-          <a key={t} href={href({ page: "analysis", project: project.id, analysis: a.id, tab: t })} className={t === tab ? "on" : ""} aria-current={t === tab ? "page" : undefined}>
+        {tabs(kind).map(([t, label]) => (
+          <a key={t} href={href({ page: "analysis", project: project.id, analysis: a.id, tab: t })} className={t === tab2 ? "on" : ""} aria-current={t === tab2 ? "page" : undefined}>
             {t === "history" && runs ? `${label} · ${runs.length} run${runs.length === 1 ? "" : "s"}` : label}
           </a>
         ))}
       </nav>
       {error && <div className="error">{error}</div>}
-      {notice && tab !== "results" && tab !== "history" && <div className="okbox">✓ {notice}</div>}
+      {notice && tab2 !== "results" && tab2 !== "history" && <div className="okbox">✓ {notice}</div>}
 
-      {tab === "results" && (
+      {tab2 === "results" && (
         <>
           {detail && active && <Progress run={detail.run} canStop={steward} onStop={stop} />}
-          {detail ? (
+          {detail && kind === "redundancy" ? (
+            <RedundancyResults detail={detail} a={a} onDrill={steward && !active ? (req, title, count) => setDrill({ req, title, count }) : undefined} />
+          ) : detail && kind === "dependency" ? (
+            <DependencyResults detail={detail} a={a} onDrill={steward && !active ? (req, title, count) => setDrill({ req, title, count }) : undefined} />
+          ) : detail ? (
             <ResultsView
               detail={detail}
               labels={labels}
@@ -247,7 +276,9 @@ export function AnalysisPage({
                 <h2>Not run yet</h2>
                 <p>
                   {steward
-                    ? `Run sends about ${queryCount(a.definition.columns, catalog)} queries to ${a.connectionName}; the figures fill in as they come.`
+                    ? relation
+                      ? `Run sends its queries to ${a.connectionName}${red && red.connectionId !== a.connectionId ? " and table B's connection" : ""}; the figures fill in as they come.`
+                      : `Run sends about ${queryCount(a.definition.columns, catalog)} queries to ${a.connectionName}; the figures fill in as they come.`
                     : "A Data Steward runs it; its results show here."}
                 </p>
                 {steward && (
@@ -260,10 +291,11 @@ export function AnalysisPage({
           )}
         </>
       )}
-      {tab === "source" && <SourceTab a={a} project={project} steward={steward} catalog={catalog} onSave={save} />}
-      {tab === "indicators" && catalog && <IndicatorsTab a={a} catalog={catalog} steward={steward} onSave={save} library={library} />}
-      {tab === "options" && <OptionsTab a={a} project={project} steward={steward} folders={folders} onSave={save} onChanged={setA} />}
-      {tab === "history" && runs && <HistoryTab project={project} a={a} runs={runs} labels={labels} patterns={patterns} />}
+      {tab2 === "source" && relation && <RelationSetupTab a={a} project={project.id} steward={steward} onSave={save} />}
+      {tab2 === "source" && !relation && <SourceTab a={a} project={project} steward={steward} catalog={catalog} onSave={save} />}
+      {tab2 === "indicators" && catalog && <IndicatorsTab a={a} catalog={catalog} steward={steward} onSave={save} library={library} />}
+      {tab2 === "options" && <OptionsTab a={a} project={project} steward={steward} folders={folders} onSave={save} onChanged={setA} />}
+      {tab2 === "history" && runs && <HistoryTab project={project} a={a} runs={runs} labels={labels} patterns={patterns} />}
       {drill && detail && (
         <DrillDialog
           project={project.id}
@@ -271,7 +303,11 @@ export function AnalysisPage({
           request={drill.req}
           title={drill.title}
           count={drill.count}
-          source={`${a.connectionName} · ${a.container ? a.container + "." : ""}${a.table}`}
+          source={
+            kind === "redundancy" && red && drill.req.column === "ba"
+              ? `table B · ${red.container ? red.container + "." : ""}${red.table}`
+              : `${a.connectionName} · ${a.container ? a.container + "." : ""}${a.table}`
+          }
           onClose={() => setDrill(null)}
         />
       )}
@@ -502,6 +538,7 @@ function OptionsTab({ a, project, steward, folders, onSave, onChanged }: {
             <FolderInput id="o-folder" value={folder} folders={folders} onChange={setFolder} />
             <span className="note">names separated by /, for subfolders</span>
           </span>
+          {a.kind !== "redundancy" && <>
           <label htmlFor="o-filter">Row filter</label>
           <span>
             <span className="row">
@@ -510,11 +547,16 @@ function OptionsTab({ a, project, steward, folders, onSave, onChanged }: {
             </span>
             <span className="note">One SQL condition in the database's own SQL, such as country = 'SE' AND created_at &gt;= '2026-01-01'.</span>
           </span>
-          <label htmlFor="o-values">Values kept</label>
+          <label htmlFor="o-values">{a.kind === "dependency" ? "Conflicts kept" : "Values kept"}</label>
           <span className="row">
             <input id="o-values" type="number" min={5} max={1000} style={{ width: 100 }} value={values} disabled={!steward} onChange={(e) => setValues(e.target.value)} />
-            <span className="note">per frequency table (top values and least frequent). Counts only is set per column, in Indicators.</span>
+            <span className="note">
+              {a.kind === "dependency"
+                ? "the largest conflicts kept per dependency, each with its dependent values."
+                : "per frequency table (top values and least frequent). Counts only is set per column, in Indicators."}
+            </span>
           </span>
+          </>}
         </div>
       </section>
       {steward && (
@@ -557,8 +599,9 @@ function OptionsTab({ a, project, steward, folders, onSave, onChanged }: {
 
 /** Which way a change goes for quality: fewer nulls is better, a higher score is better; others say nothing. */
 function direction(indicator: string): 1 | -1 | 0 {
-  if (["nullCount", "blankCount", "duplicateCount", "defaultValueCount"].includes(indicator) || indicator.startsWith("nomatch:")) return -1;
-  if (indicator === "score" || indicator.startsWith("match:")) return 1;
+  if (["nullCount", "blankCount", "duplicateCount", "defaultValueCount", "fd:conflicts", "fd:conflictRows", "fd:skipped"].includes(indicator)) return -1;
+  if (indicator.startsWith("nomatch:") || indicator.endsWith(":notFound") || indicator.endsWith(":nullKey")) return -1;
+  if (indicator === "score" || indicator.startsWith("match:") || indicator.endsWith(":found") || indicator === "fd:strength") return 1;
   return 0;
 }
 
@@ -574,8 +617,9 @@ interface Change {
 export function compare(older: RunDetail, newer: RunDetail, labels: Record<string, string>, patterns: Map<string, PatternView>): Change[] {
   const out: Change[] = [];
   const key = (c: string, i: string) => `${c}\u0000${i}`;
-  const a = new Map(older.results.filter((r) => r.ok && !r.indicator.endsWith("Table")).map((r) => [key(r.column, r.indicator), r.value ?? null]));
-  const b = new Map(newer.results.filter((r) => r.ok && !r.indicator.endsWith("Table")).map((r) => [key(r.column, r.indicator), r.value ?? null]));
+  const kept = (i: string) => !i.endsWith("Table") && !i.startsWith("fd:split:") && i !== "fd:largest";
+  const a = new Map(older.results.filter((r) => r.ok && kept(r.indicator)).map((r) => [key(r.column, r.indicator), r.value ?? null]));
+  const b = new Map(newer.results.filter((r) => r.ok && kept(r.indicator)).map((r) => [key(r.column, r.indicator), r.value ?? null]));
   const keys = [...new Set([...a.keys(), ...b.keys()])];
   const order = new Map(newer.definition.columns.map((c, k) => [c.name, k]));
   keys.sort((x, y) => {

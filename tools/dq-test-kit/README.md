@@ -1,6 +1,6 @@
 # Data Quality test kit
 
-A sample table to profile, on PostgreSQL and MySQL, and a script that profiles it through Data Quality and checks every
+Two sample tables, on PostgreSQL and MySQL, and a script that analyses them through Data Quality and checks every
 figure. Use it to try Data Quality, and to check a release: the figures must not change.
 
 ## The sample table: `customers`
@@ -17,7 +17,7 @@ on purpose:
 | `phone` | text | 1,020 nulls, 64 blanks, five formats (`+46 70 123 45 67`, `070-123 45 67`, `(070) 123-4567` ...), 80 that are no phone number (`n/a`, `123`, `070-ABC 12 34`) |
 | `birth_date` | date | 540 nulls, 96 at the placeholder `1900-01-01`, 24 in the future (2027, `2031-05-14`) |
 | `country` | char(2) | 330 nulls; `UK` (not an ISO code) 40, `se` in lower case 25, `XX` 10 |
-| `city` | text | 578 nulls |
+| `city` | text | 578 nulls; decided by `postal_code`, except 40 postal codes with a second city on one row (`HELSINKI`, `Stavanger ` with a trailing space, or another city) |
 | `postal_code` | text | 300 nulls, 90 odd ones (`ABC`, `N/A`, `114 55 Stockholm`) |
 | `annual_spend` | decimal(12,2) | 124 nulls, 30 zeros, one negative (`-120.00`), one far above the rest (`48,900.00`) |
 | `loyalty_points` | integer, default 0 | 1,800 at the default 0 |
@@ -35,6 +35,13 @@ duplicate counts, as `SELECT DISTINCT` and `GROUP BY` do.
 
 The MySQL table uses the collation `utf8mb4_0900_bin`, so MySQL compares text as PostgreSQL does and both give the same
 figures. With MySQL's default collation, `Active`, `ACTIVE` and `active` would count as one value.
+
+## The second table: `orders` (0.4.0)
+
+30,000 orders (`order_id`, `customer_id`, `order_date`, `status`, `amount`) for redundancy analyses, without a foreign
+key: 150 orders name a customer that doesn't exist (10001 and up), 20 have no customer, and 400 customers have no
+order. `expected/relations.json` holds the figures of the redundancy analysis orders → customers (both ways) and of the
+dependency analysis of `customers` (postal_code → city, customer_id → email), with its 20 largest conflicts.
 
 ## Start the sample databases
 
@@ -62,17 +69,30 @@ It signs in to Data Quality (`--url`, default `http://localhost:8090`), makes th
 a connection to each database, the project pattern *ISO country code*, an analysis *Customers on postgres* /
 *Customers on mysql* of all 14 columns with every indicator that applies and the five patterns, runs them, compares the
 figures, and checks the rows behind five of them (nulls, blanks, the default value, the e-mails that don't match, a
-country value):
+country value). Then, on each database, the redundancy analysis *Orders to customers* and the dependency analysis
+*Customer dependencies*, with the rows behind them; and, with both databases, *Orders on postgres to customers on
+mysql* (table B on another connection):
 
 ```
 Project DQ test kit (1) on http://localhost:8090
   postgres: PostgreSQL 16.15
-  postgres: run 8 SUCCEEDED in 0.8 s, 268 queries, score 93.8 %
+  postgres: run 8 SUCCEEDED in 1.0 s, 268 queries, score 93.8 %
   postgres: all 278 figures match
+  Orders to customers on postgres: run 9 SUCCEEDED in 0.0 s, score 99.43 %
+  Customer dependencies on postgres: run 10 SUCCEEDED in 0.1 s, score 99.7745 %
+  postgres redundancy and dependency: all 50 figures match
   mysql: MySQL 8.0.46
-  mysql: run 9 SUCCEEDED in 1.2 s, 268 queries, score 93.8 %
+  mysql: run 11 SUCCEEDED in 1.5 s, 268 queries, score 93.8 %
   mysql: all 278 figures match
+  Orders to customers on mysql: run 12 SUCCEEDED in 0.1 s, score 99.43 %
+  Customer dependencies on mysql: run 13 SUCCEEDED in 0.2 s, score 99.7745 %
+  mysql redundancy and dependency: all 50 figures match
+  Orders on postgres to customers on mysql: run 14 SUCCEEDED in 0.1 s, score 99.43 %
+  across connections: all 13 figures match
 ```
+
+The databases load `sql/` only when their volume is empty: after an update of the kit, load them again with
+`docker compose down -v && docker compose up -d`.
 
 It exits with 1 when a figure differs and lists them. `--databases postgres` runs one only; `--pg-host`, `--pg-port`,
 `--mysql-host`, `--mysql-port` point to other copies of the table.

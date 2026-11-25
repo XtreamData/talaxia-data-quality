@@ -3,7 +3,7 @@ import { api, num, type DrillRequest, type DrillRows } from "../api";
 import { Dialog } from "../Dialog";
 
 /** Leading or trailing spaces made visible: _ for each. */
-function visible(v: string): string {
+export function visible(v: string): string {
   const lead = v.length - v.trimStart().length;
   const trail = v.length - v.trimEnd().length;
   if (!lead && !trail) return v;

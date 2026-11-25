@@ -2459,26 +2459,30 @@
   "city": {
    "kind": "TEXT",
    "nullCount": 578,
-   "distinctCount": 34,
-   "uniqueCount": 0,
-   "duplicateCount": 34,
+   "distinctCount": 55,
+   "uniqueCount": 15,
+   "duplicateCount": 40,
    "blankCount": 0,
    "minLength": 4,
    "maxLength": 10,
-   "avgLength": "6.882509",
+   "avgLength": "6.882721",
    "minLengthWithBlank": 4,
    "maxLengthWithBlank": 10,
-   "avgLengthWithBlank": "6.882509",
+   "avgLengthWithBlank": "6.882721",
    "minLengthWithNull": 0,
    "maxLengthWithNull": 10,
-   "avgLengthWithNull": "6.4847",
+   "avgLengthWithNull": "6.4849",
    "minLengthWithBlankAndNull": 0,
    "maxLengthWithBlankAndNull": 10,
-   "avgLengthWithBlankAndNull": "6.4847",
+   "avgLengthWithBlankAndNull": "6.4849",
    "frequencyTable": [
     [
      "Stockholm",
-     614
+     608
+    ],
+    [
+     "Örebro",
+     584
     ],
     [
      null,
@@ -2486,67 +2490,63 @@
     ],
     [
      "Malmö",
-     571
-    ],
-    [
-     "Örebro",
-     560
-    ],
-    [
-     "Uppsala",
-     552
+     567
     ],
     [
      "Göteborg",
-     551
+     557
+    ],
+    [
+     "Uppsala",
+     543
     ],
     [
      "Västerås",
-     540
+     537
     ],
     [
      "Bergen",
-     501
-    ],
-    [
-     "Stavanger",
-     486
-    ],
-    [
-     "Oslo",
-     481
+     511
     ],
     [
      "Trondheim",
-     467
+     477
+    ],
+    [
+     "Oslo",
+     476
+    ],
+    [
+     "Stavanger",
+     476
     ],
     [
      "København",
-     404
-    ],
-    [
-     "Aarhus",
-     370
+     396
     ],
     [
      "Odense",
-     365
+     361
+    ],
+    [
+     "Aarhus",
+     358
     ],
     [
      "Aalborg",
-     363
+     355
     ],
     [
      "Helsinki",
-     298
-    ],
-    [
-     "Espoo",
-     294
+     306
     ],
     [
      "Turku",
-     293
+     296
+    ],
+    [
+     "Espoo",
+     295
     ],
     [
      "Tampere",
@@ -2554,103 +2554,103 @@
     ],
     [
      "Hamburg",
-     212
+     206
     ]
    ],
    "lowFrequencyTable": [
     [
-     "Amsterdam",
-     18
+     "Helsinki ",
+     1
     ],
     [
-     "Warszawa",
-     20
+     "HELSINKI",
+     1
     ],
     [
-     "Paris",
-     24
+     "LONDON",
+     1
     ],
     [
-     "Utrecht",
-     25
+     "UPPSALA",
+     1
     ],
     [
-     "Lyon",
-     26
+     "MÜNCHEN",
+     1
     ],
     [
-     "Chicago",
-     28
+     "STAVANGER",
+     1
     ],
     [
-     "Madrid",
-     29
+     "Oslo ",
+     1
     ],
     [
-     "New York",
-     32
+     "KØBENHAVN",
+     1
     ],
     [
-     "Manchester",
-     143
+     "Göteborg ",
+     1
     ],
     [
-     "Leeds",
-     148
+     "AALBORG",
+     1
     ],
     [
-     "London",
-     151
+     "ODENSE",
+     1
     ],
     [
-     "München",
-     184
+     "Västerås ",
+     1
     ],
     [
-     "Berlin",
-     186
+     "VÄSTERÅS",
+     1
     ],
     [
-     "Köln",
-     204
+     "OSLO",
+     1
     ],
     [
-     "Hamburg",
-     212
+     "Bergen ",
+     1
     ],
     [
-     "Tampere",
-     282
+     "Stavanger ",
+     2
     ],
     [
-     "Turku",
-     293
+     "Odense ",
+     2
     ],
     [
-     "Espoo",
-     294
+     "TURKU",
+     2
     ],
     [
-     "Helsinki",
-     298
+     "Malmö ",
+     2
     ],
     [
-     "Aalborg",
-     363
+     "MALMÖ",
+     2
     ]
    ],
    "patternFrequencyTable": [
     [
      "Aaaaaa",
-     2162
+     2175
     ],
     [
      "Aaaaaaa",
-     1646
+     1624
     ],
     [
      "Aaaaaaaaa",
-     1585
+     1581
     ],
     [
      "Aaaaa",
@@ -2658,11 +2658,11 @@
     ],
     [
      "Aaaaaaaa",
-     869
+     883
     ],
     [
      "Aaaa",
-     711
+     698
     ],
     [
      null,
@@ -2670,65 +2670,137 @@
     ],
     [
      "Aäaaaaåa",
-     540
+     537
     ],
     [
      "Aøaaaaaaa",
-     404
+     396
     ],
     [
      "Aaaaaaaaaa",
-     143
+     138
     ],
     [
      "Aaa Aaaa",
-     32
+     33
+    ],
+    [
+     "AAAAA",
+     4
+    ],
+    [
+     "Aaaaaa ",
+     3
+    ],
+    [
+     "AAAAAAA",
+     3
+    ],
+    [
+     "Aaaaaaaaa ",
+     2
+    ],
+    [
+     "Aaaaaaaa ",
+     2
+    ],
+    [
+     "Aaaaa ",
+     2
+    ],
+    [
+     "AAAAAA",
+     2
+    ],
+    [
+     "Aaaaaaa ",
+     2
+    ],
+    [
+     "AAAAAAAA",
+     1
     ]
    ],
    "patternLowFrequencyTable": [
     [
+     "AAAAAAAA",
+     1
+    ],
+    [
+     "AAAAAAAAA",
+     1
+    ],
+    [
+     "Aaaa ",
+     1
+    ],
+    [
+     "AØAAAAAAA",
+     1
+    ],
+    [
+     "Aäaaaaåa ",
+     1
+    ],
+    [
+     "AÄAAAAÅA",
+     1
+    ],
+    [
+     "AAAA",
+     1
+    ],
+    [
+     "Aaaaaaaaa ",
+     2
+    ],
+    [
+     "Aaaaaaaa ",
+     2
+    ],
+    [
+     "Aaaaa ",
+     2
+    ],
+    [
+     "AAAAAA",
+     2
+    ],
+    [
+     "Aaaaaaa ",
+     2
+    ],
+    [
+     "Aaaaaa ",
+     3
+    ],
+    [
+     "AAAAAAA",
+     3
+    ],
+    [
+     "AAAAA",
+     4
+    ],
+    [
      "Aaa Aaaa",
-     32
+     33
     ],
     [
      "Aaaaaaaaaa",
-     143
+     138
     ],
     [
      "Aøaaaaaaa",
-     404
+     396
     ],
     [
      "Aäaaaaåa",
-     540
+     537
     ],
     [
      null,
      578
-    ],
-    [
-     "Aaaa",
-     711
-    ],
-    [
-     "Aaaaaaaa",
-     869
-    ],
-    [
-     "Aaaaa",
-     1330
-    ],
-    [
-     "Aaaaaaaaa",
-     1585
-    ],
-    [
-     "Aaaaaaa",
-     1646
-    ],
-    [
-     "Aaaaaa",
-     2162
     ]
    ]
   },
