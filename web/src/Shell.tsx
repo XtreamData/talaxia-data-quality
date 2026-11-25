@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ROLE_LABEL, type AnalysisRow, type Me, type MyProject } from "./api";
 import { AnalysisPage } from "./analyses/AnalysisPage";
 import { NewAnalysisDialog } from "./analyses/NewAnalysisDialog";
+import { PatternsPage } from "./analyses/PatternsPage";
 import { AboutDialog } from "./AboutDialog";
 import { AdminPages } from "./admin/AdminPages";
 import { ConnectionPage } from "./ConnectionPage";
@@ -78,6 +79,14 @@ export function Shell({ me, onMeChanged, onSignedOut }: { me: Me; onMeChanged: (
     return () => window.removeEventListener("dq-analyses-changed", loadAnalyses);
   }, [loadAnalyses]);
   const folders = folderList(analyses ?? []);
+  const [patternCounts, setPatternCounts] = useState<{ system: number; project: number } | null>(null);
+  useEffect(() => {
+    if (!project) return;
+    const load = () => api.patterns(project.id).then((l) => setPatternCounts({ system: l.system.length, project: l.project.length })).catch(() => undefined);
+    load();
+    window.addEventListener("hashchange", load);
+    return () => window.removeEventListener("hashchange", load);
+  }, [project]);
 
   const signOut = async () => {
     try {
@@ -118,6 +127,8 @@ export function Shell({ me, onMeChanged, onSignedOut }: { me: Me; onMeChanged: (
     page = <AnalysisPage project={project} analysisId={route.analysis} tab={route.tab} runId={route.run} folders={folders} />;
   } else if (route.page === "connections") {
     page = <ConnectionsPage project={project} onChanged={(n) => setConnectionCount(n)} />;
+  } else if (route.page === "patterns") {
+    page = <PatternsPage project={project} selected={route.pattern} />;
   } else {
     page = <ConnectionPage project={project} connectionId={route.connection} />;
   }
@@ -234,6 +245,35 @@ export function Shell({ me, onMeChanged, onSignedOut }: { me: Me; onMeChanged: (
                       </a>
                     </li>
                     {analyses && <Tree rows={analyses} project={project.id} current={route.page === "analysis" ? route.analysis : null} />}
+                    <li>
+                      <span className="tree-folder">
+                        <FolderIcon />
+                        Libraries
+                      </span>
+                    </li>
+                    <li>
+                      <a href={href({ page: "patterns", project: project.id })} style={{ paddingLeft: 24 }}
+                        className={route.page === "patterns" && !route.pattern ? "sel" : ""}>
+                        <FolderIcon />
+                        Patterns
+                        {patternCounts && <span className="count">{patternCounts.system + patternCounts.project}</span>}
+                      </a>
+                    </li>
+                    <li>
+                      <a href={href({ page: "patterns", project: project.id, pattern: "sys:internet/Email Address" })} style={{ paddingLeft: 40 }}
+                        className={route.page === "patterns" && route.pattern?.startsWith("sys:") ? "sel" : ""}>
+                        🔒 System patterns
+                        {patternCounts && <span className="count">{patternCounts.system}</span>}
+                      </a>
+                    </li>
+                    <li>
+                      <a href={href({ page: "patterns", project: project.id })} style={{ paddingLeft: 40 }}
+                        className={route.page === "patterns" && route.pattern?.startsWith("p:") ? "sel" : ""}>
+                        <span className="mono" style={{ color: "var(--ops)" }}>{"</>"}</span>
+                        <span className="ellipsis">{project.name} patterns</span>
+                        {patternCounts && <span className="count">{patternCounts.project}</span>}
+                      </a>
+                    </li>
                   </ul>
                 </nav>
               </>

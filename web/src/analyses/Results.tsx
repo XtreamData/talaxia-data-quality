@@ -1,5 +1,22 @@
 import { useState, type ReactNode } from "react";
-import { duration, fullDate, num, pct, shortDate, type ColumnDef, type FrequencyValue, type Result, type RunDetail, type RunStatus, type RunView } from "../api";
+import {
+  duration,
+  fullDate,
+  num,
+  pct,
+  shortDate,
+  type ColumnDef,
+  type DrillRequest,
+  type FrequencyValue,
+  type PatternView,
+  type Result,
+  type RunDetail,
+  type RunStatus,
+  type RunView,
+} from "../api";
+
+/** Opens the rows behind a figure (Data Stewards); title says what they are. */
+export type OnDrill = (req: DrillRequest, title: string, count?: number) => void;
 
 export const STATUS_LABEL: Record<RunStatus, string> = {
   QUEUED: "Waiting",
@@ -60,18 +77,34 @@ function figure(f: Figures, column: string, id: string): Result | undefined {
   return f.get(`${column}\u0000${id}`);
 }
 
-function Tile({ label, value, note, bad, title, wide }: { label: string; value: ReactNode; note?: ReactNode; bad?: boolean; title?: string; wide?: boolean }) {
+function Tile({ label, value, note, bad, title, wide, onOpen }: {
+  label: string;
+  value: ReactNode;
+  note?: ReactNode;
+  bad?: boolean;
+  title?: string;
+  wide?: boolean;
+  onOpen?: () => void;
+}) {
   return (
     <div className={`mtile ${wide ? "wide" : ""}`} title={title}>
       <div className="k">{label}</div>
-      <div className={`v ${bad ? "bad" : ""}`}>{value}</div>
+      <div className={`v ${bad ? "bad" : ""}`}>
+        {onOpen ? (
+          <button className="drill" title="Show the rows" onClick={onOpen}>
+            {value}
+          </button>
+        ) : (
+          value
+        )}
+      </div>
       {note && <div className="note">{note}</div>}
     </div>
   );
 }
 
 /** Bars of a frequency table; NULL grey, values not kept (Counts only) as such. */
-function Bars({ values, rows, scale }: { values: FrequencyValue[]; rows?: number; scale?: number }) {
+function Bars({ values, rows, scale, onOpen }: { values: FrequencyValue[]; rows?: number; scale?: number; onOpen?: (v: FrequencyValue) => void }) {
   const max = Math.max(1, scale ?? 0, ...values.map((v) => v.count));
   return (
     <div className="bars">
@@ -84,7 +117,13 @@ function Bars({ values, rows, scale }: { values: FrequencyValue[]; rows?: number
             <span className={`fill ${v.isNull ? "null" : ""}`} style={{ width: `${(100 * v.count) / max}%` }} />
           </span>
           <span className="count" title={rows ? pct((100 * v.count) / rows) : undefined}>
-            {num(v.count)}
+            {onOpen && !v.hidden ? (
+              <button className="drill" title="Show the rows" onClick={() => onOpen(v)}>
+                {num(v.count)}
+              </button>
+            ) : (
+              num(v.count)
+            )}
           </span>
         </div>
       ))}
@@ -118,13 +157,22 @@ const LENGTHS: [string, string][] = [
 ];
 
 /** A column's card: its score, simple statistics as tiles, lengths, summary statistics, frequency tables, failures, SQL. */
-function ColumnCard({ def, f, values, rows, score, labels }: {
+const DATE_TABLES: [string, string][] = [
+  ["year", "Years"],
+  ["quarter", "Quarters"],
+  ["month", "Months"],
+  ["week", "ISO weeks"],
+];
+
+function ColumnCard({ def, f, values, rows, score, labels, patterns, onDrill }: {
   def: ColumnDef;
   f: Figures;
   values: Record<string, FrequencyValue[]>;
   rows?: number;
   score?: number;
   labels: Record<string, string>;
+  patterns: Map<string, PatternView>;
+  onDrill?: OnDrill;
 }) {
   const [sql, setSql] = useState(false);
   const c = def.name;
@@ -136,14 +184,25 @@ function ColumnCard({ def, f, values, rows, score, labels }: {
   const mine = [...f.values()].filter((r) => r.column === c);
   const failed = mine.filter((r) => !r.ok);
   const has = (id: string) => def.indicators.includes(id) || mine.some((r) => r.indicator === id);
+  // a count opens its rows when it is not 0 and the user may see rows
+  const open = (id: string, kind: DrillRequest["kind"], title: string) => {
+    const n = Number(v(id));
+    return onDrill && n > 0 ? () => onDrill({ column: c, kind }, `${c}: ${title}`, n) : undefined;
+  };
   const tiles: ReactNode[] = [];
-  if (has("nullCount")) tiles.push(<Tile key="n" label="Nulls" value={num(v("nullCount"))} note={share(v("nullCount"))} bad={Number(v("nullCount")) > 0} />);
-  if (has("blankCount")) tiles.push(<Tile key="b" label="Blanks" value={num(v("blankCount"))} note={share(v("blankCount"))} bad={Number(v("blankCount")) > 0} />);
+  if (has("nullCount"))
+    tiles.push(<Tile key="n" label="Nulls" value={num(v("nullCount"))} note={share(v("nullCount"))} bad={Number(v("nullCount")) > 0} onOpen={open("nullCount", "null", `${num(v("nullCount"))} nulls`)} />);
+  if (has("blankCount"))
+    tiles.push(<Tile key="b" label="Blanks" value={num(v("blankCount"))} note={share(v("blankCount"))} bad={Number(v("blankCount")) > 0} onOpen={open("blankCount", "blank", `${num(v("blankCount"))} blanks`)} />);
   if (has("defaultValueCount"))
-    tiles.push(<Tile key="d" label="Default value" value={num(v("defaultValueCount"))} note={<span className="mono">{def.defaultValue}</span>} />);
+    tiles.push(
+      <Tile key="d" label="Default value" value={num(v("defaultValueCount"))} note={<span className="mono">{def.defaultValue}</span>}
+        onOpen={open("defaultValueCount", "default", `${num(v("defaultValueCount"))} rows with the default value ${def.defaultValue}`)} />,
+    );
   if (has("distinctCount")) tiles.push(<Tile key="di" label="Distinct" value={num(v("distinctCount"))} />);
-  if (has("uniqueCount")) tiles.push(<Tile key="u" label="Unique" value={num(v("uniqueCount"))} note="seen once" />);
-  if (has("duplicateCount")) tiles.push(<Tile key="du" label="Duplicates" value={num(v("duplicateCount"))} note="values seen twice or more" />);
+  if (has("uniqueCount")) tiles.push(<Tile key="u" label="Unique" value={num(v("uniqueCount"))} note="seen once" onOpen={open("uniqueCount", "unique", "values seen once")} />);
+  if (has("duplicateCount"))
+    tiles.push(<Tile key="du" label="Duplicates" value={num(v("duplicateCount"))} note="values seen twice or more" onOpen={open("duplicateCount", "duplicate", `the rows of ${num(v("duplicateCount"))} duplicated values`)} />);
   const ordered = def.kind === "NUMBER" || def.kind === "DATE";
   if (ordered && has("minimum")) tiles.push(<Tile key="mi" label="Minimum" wide={def.kind === "DATE"} value={def.kind === "NUMBER" ? num(v("minimum")) : v("minimum") ?? "—"} bad={def.kind === "NUMBER" && Number(v("minimum")) < 0} />);
   if (ordered && has("maximum")) tiles.push(<Tile key="ma" label="Maximum" wide={def.kind === "DATE"} value={def.kind === "NUMBER" ? num(v("maximum")) : v("maximum") ?? "—"} />);
@@ -156,6 +215,15 @@ function ColumnCard({ def, f, values, rows, score, labels }: {
   const opt = (id: string) => (v(id) !== undefined && v(id) !== null ? Number(v(id)) : undefined);
   const top = values.frequencyTable;
   const low = values.lowFrequencyTable;
+  const shown = (x: FrequencyValue) => (x.isNull ? "null" : x.value === "" ? "empty" : `'${x.value}'`);
+  const drillValue = (indicator: string, what: string) =>
+    onDrill ? (x: FrequencyValue) => onDrill({ column: c, kind: "value", indicator, value: x.value ?? null, isNull: x.isNull }, `${c}: ${num(x.count)} rows ${what} ${shown(x)}`, x.count) : undefined;
+  const matching = (def.patterns ?? []).map((ref) => ({
+    ref,
+    name: patterns.get(ref)?.name ?? ref,
+    yes: figure(f, c, `match:${ref}`),
+    no: figure(f, c, `nomatch:${ref}`),
+  }));
 
   return (
     <section className="card ccard" aria-label={`Column ${c}`}>
@@ -201,23 +269,88 @@ function ColumnCard({ def, f, values, rows, score, labels }: {
           </div>
         </div>
       )}
+      {matching.length > 0 && (
+        <div className="sect">
+          <h4>Patterns to match</h4>
+          {matching.map((m) => {
+            const yes = m.yes?.ok ? Number(m.yes.value) : NaN;
+            const no = m.no?.ok ? Number(m.no.value) : NaN;
+            const all = yes + no;
+            const share = all > 0 ? (100 * yes) / all : NaN;
+            return (
+              <div key={m.ref} className="pmatch">
+                <span className={`pill ${m.ref.startsWith("p:") ? "steward" : ""}`} title={m.ref}>
+                  {m.name}
+                </span>
+                {Number.isFinite(share) ? (
+                  <>
+                    <span className="track">
+                      <span className="fill ok" style={{ width: `${share}%` }} />
+                    </span>
+                    <span className="small">
+                      <b>{pct(share)}</b> match ·{" "}
+                      {onDrill && no > 0 ? (
+                        <button className="drill bad" title="Show the rows" onClick={() => onDrill({ column: c, kind: "nomatch", pattern: m.ref }, `${c}: ${num(no)} values that don't match ${m.name}`, no)}>
+                          {num(no)} don't
+                        </button>
+                      ) : (
+                        <span className={no > 0 ? "bad" : ""}>{num(no)} don't</span>
+                      )}
+                    </span>
+                  </>
+                ) : (
+                  <span className="bad small">{m.yes?.error ?? "not run"}</span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
       {top && top.length > 0 && (
         <div className="sect">
           <h4>Top values</h4>
-          <Bars values={top} rows={rows} />
+          <Bars values={top} rows={rows} onOpen={drillValue("frequencyTable", "with")} />
         </div>
       )}
       {low && low.length > 0 && (
         <div className="sect">
           <h4>Least frequent values</h4>
-          <Bars values={low} rows={rows} scale={top?.length ? Math.max(...top.map((x) => x.count)) : undefined} />
+          <Bars values={low} rows={rows} scale={top?.length ? Math.max(...top.map((x) => x.count)) : undefined} onOpen={drillValue("lowFrequencyTable", "with")} />
         </div>
+      )}
+      {values.patternFrequencyTable?.length > 0 && (
+        <div className="sect">
+          <h4>Top patterns</h4>
+          <Bars values={values.patternFrequencyTable} rows={rows} onOpen={drillValue("patternFrequencyTable", "shaped")} />
+        </div>
+      )}
+      {values.patternLowFrequencyTable?.length > 0 && (
+        <div className="sect">
+          <h4>Least frequent patterns</h4>
+          <Bars values={values.patternLowFrequencyTable} rows={rows} scale={values.patternFrequencyTable?.length ? Math.max(...values.patternFrequencyTable.map((x) => x.count)) : undefined}
+            onOpen={drillValue("patternLowFrequencyTable", "shaped")} />
+        </div>
+      )}
+      {DATE_TABLES.flatMap(([part, label]) =>
+        [
+          [`${part}FrequencyTable`, label],
+          [`${part}LowFrequencyTable`, `${label}, least frequent`],
+        ].filter(([id]) => values[id]?.length > 0).map(([id, title]) => (
+          <div className="sect" key={id}>
+            <h4>{title}</h4>
+            <Bars
+              values={id.includes("Low") ? values[id] : [...values[id]].sort((a, b) => (a.isNull ? 1 : b.isNull ? -1 : String(a.value).localeCompare(String(b.value))))}
+              rows={rows}
+              onOpen={drillValue(id, "in")}
+            />
+          </div>
+        )),
       )}
       {failed.length > 0 && (
         <div className="sect">
           {failed.map((r) => (
             <div key={r.indicator} className="error small">
-              {labels[r.indicator] ?? r.indicator}: {r.error}
+              {label(r.indicator, labels, patterns)}: {r.error}
             </div>
           ))}
         </div>
@@ -231,7 +364,7 @@ function ColumnCard({ def, f, values, rows, score, labels }: {
             <tbody>
               {mine.map((r) => (
                 <tr key={r.indicator}>
-                  <td>{labels[r.indicator] ?? r.indicator}</td>
+                  <td>{label(r.indicator, labels, patterns)}</td>
                   <td className="num">{r.ok ? (r.indicator.endsWith("Table") ? `${r.value} values` : r.value ?? "null") : <span className="bad">failed</span>}</td>
                   <td className="num faint">{r.millis !== undefined ? duration(r.millis) : ""}</td>
                   <td className="wrap">
@@ -254,6 +387,13 @@ function ColumnCard({ def, f, values, rows, score, labels }: {
       </div>
     </section>
   );
+}
+
+/** An indicator's name; pattern matching as "Matching <pattern>" / "Not matching <pattern>". */
+export function label(id: string, labels: Record<string, string>, patterns: Map<string, PatternView>): string {
+  if (id.startsWith("match:")) return `Matching ${patterns.get(id.slice(6))?.name ?? id.slice(6)}`;
+  if (id.startsWith("nomatch:")) return `Not matching ${patterns.get(id.slice(8))?.name ?? id.slice(8)}`;
+  return labels[id] ?? id;
 }
 
 /** The progress of a run that has not ended. */
@@ -285,7 +425,13 @@ export function Progress({ run, onStop, canStop }: { run: RunView; onStop: () =>
  * A run's results: the summary line, then the table's columns on the left (in the table's order: name, type, score)
  * and the results of the column picked on the right. Figures fill in while the run goes on.
  */
-export function ResultsView({ detail, labels, table }: { detail: RunDetail; labels: Record<string, string>; table: string }) {
+export function ResultsView({ detail, labels, table, patterns = new Map(), onDrill }: {
+  detail: RunDetail;
+  labels: Record<string, string>;
+  table: string;
+  patterns?: Map<string, PatternView>;
+  onDrill?: OnDrill;
+}) {
   const [picked, setPicked] = useState<string | null>(null);
   const f: Figures = new Map(detail.results.map((r) => [`${r.column}\u0000${r.indicator}`, r]));
   const rows = detail.run.rowCount ?? undefined;
@@ -360,11 +506,13 @@ export function ResultsView({ detail, labels, table }: { detail: RunDetail; labe
           </ul>
         </nav>
         {current && (
-          <ColumnCard key={current.name} def={current} f={f} values={detail.values[current.name] ?? {}} rows={rows} score={scores[current.name]} labels={labels} />
+          <ColumnCard key={current.name} def={current} f={f} values={detail.values[current.name] ?? {}} rows={rows} score={scores[current.name]} labels={labels}
+            patterns={patterns} onDrill={onDrill} />
         )}
       </div>
       <div className="note">
-        Red: values that count against the score (nulls and blanks). The rows behind a figure (drill-down) come in Data Quality 0.3.0.
+        Red: values that count against the score (nulls, blanks, values that don't match a pattern).
+        {onDrill ? " Underlined counts open the rows behind them, fetched live." : ""}
       </div>
     </>
   );

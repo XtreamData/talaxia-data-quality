@@ -13,6 +13,7 @@ const ind = (id: string, group: string, label: string, kinds: readonly string[],
 const CATALOG: IndicatorCatalog = {
   flavour: "PostgreSQL",
   frequencyValues: 20,
+  regexInDatabase: true,
   defaults: { TEXT: ["nullCount", "blankCount", "minLength", "frequencyTable"], NUMBER: ["nullCount", "minimum", "maximum", "median"], DATE: ["nullCount"], OTHER: ["nullCount"] },
   groups: [
     { id: "simple", label: "Simple statistics", description: "Nulls", indicators: [ind("nullCount", "simple", "Null count", ALL), ind("blankCount", "simple", "Blank count", ["TEXT"]), ind("defaultValueCount", "simple", "Default value count", ALL)] },
@@ -109,5 +110,36 @@ describe("results", () => {
     expect(num(null)).toBe("—");
     expect(duration(840)).toBe("840 ms");
     expect(duration(161000)).toBe("2 min 41 s");
+  });
+});
+
+describe("history", () => {
+  test("two runs compared: changed figures, pattern names, scores", async () => {
+    const { compare } = await import("./analyses/AnalysisPage");
+    const run = (id: number, nulls: string, nomatch: string, score: number): RunDetail => ({
+      analysisName: "a",
+      run: { id, analysisId: 1, version: 1, status: "SUCCEEDED", startedBy: "x", queuedAt: "2026-11-25T07:00:00Z", connectionName: "c", flavour: "PostgreSQL",
+        queriesTotal: 3, queriesDone: 3, queriesFailed: 0 },
+      definition: { frequencyValues: 20, columns: [{ name: "email", type: "varchar", kind: "TEXT", indicators: ["nullCount"], patterns: ["sys:internet/Email Address"] }] },
+      results: [
+        { column: "", indicator: "rowCount", value: "10000", ok: true },
+        { column: "email", indicator: "nullCount", value: nulls, ok: true },
+        { column: "email", indicator: "nomatch:sys:internet/Email Address", value: nomatch, ok: true },
+        { column: "email", indicator: "frequencyTable", value: "20", ok: true },
+      ],
+      values: {},
+      scores: { email: score, "": score },
+    });
+    const patterns = new Map([["sys:internet/Email Address", { ref: "sys:internet/Email Address", name: "Email Address" } as never]]);
+    const c = compare(run(1, "205", "421", 93.3), run(2, "212", "432", 92.9), { nullCount: "Null count", rowCount: "Row count" }, patterns);
+    const changed = c.filter((x) => (x.before ?? "") !== (x.after ?? ""));
+    expect(changed.map((x) => `${x.column || "(table)"} ${x.label} ${x.before} → ${x.after}`)).toEqual([
+      "(table) Score 93.3 → 92.9",
+      "email Null count 205 → 212",
+      "email Not matching Email Address 421 → 432",
+      "email Score 93.3 → 92.9",
+    ]);
+    // frequency tables are left out
+    expect(c.some((x) => x.indicator === "frequencyTable")).toBe(false);
   });
 });

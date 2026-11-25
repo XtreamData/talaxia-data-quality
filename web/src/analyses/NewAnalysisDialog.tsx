@@ -8,6 +8,7 @@ import {
   type Containers,
   type ContainerKind,
   type IndicatorCatalog,
+  type PatternLibrary,
   type Table,
 } from "../api";
 import { Dialog } from "../Dialog";
@@ -32,6 +33,7 @@ export function toDef(c: Column, catalog: IndicatorCatalog): ColumnDef {
     defaultValue: c.defaultValue ?? null,
     countsOnly: false,
     indicators: defaultIndicators(catalog, c.kind, !!c.defaultValue),
+    patterns: [],
   };
 }
 
@@ -212,6 +214,10 @@ export function NewAnalysisDialog({
   const [folderName, setFolderName] = useState(folder ?? "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [library, setLibrary] = useState<PatternLibrary | null>(null);
+  useEffect(() => {
+    api.patterns(project).then(setLibrary).catch(() => undefined);
+  }, [project]);
 
   const flavour = source.connection?.flavour;
   useEffect(() => {
@@ -335,8 +341,8 @@ export function NewAnalysisDialog({
             <label htmlFor="an-folder">Folder</label>
             <FolderInput id="an-folder" value={folderName} folders={folders} onChange={setFolderName} />
           </div>
-          <IndicatorGrid columns={defs} catalog={catalog} onChange={setDefs} />
-          <div className="note">— : not for this column's type. Pattern frequency, date frequency and pattern matching come in Data Quality 0.3.0.</div>
+          <IndicatorGrid columns={defs} catalog={catalog} onChange={setDefs} library={library} />
+          <div className="note">— : not for this column's type. Patterns come from Libraries › Patterns (system patterns and the project's own).</div>
         </>
       )}
     </Dialog>

@@ -49,7 +49,10 @@ public class LocalRunner implements Runner {
     }
 
     /** One query of the plan: what it finds, for which column; derived figures are worked out at the end. */
-    record Query(String column, Indicators.Indicator indicator, Analyses.ColumnDef def) {
+    record Query(String column, Indicators.Indicator indicator, Analyses.ColumnDef def, Patterns.Pattern pattern) {
+        Query(String column, Indicators.Indicator indicator, Analyses.ColumnDef def) {
+            this(column, indicator, def, null);
+        }
     }
 
     @Override
@@ -60,7 +63,7 @@ public class LocalRunner implements Runner {
             open.add(first);
             DatabaseMetaData md = first.getMetaData();
             String product = md.getDatabaseProductName() + " " + md.getDatabaseProductVersion();
-            Sql sql = new Sql(job, quote(md));
+            Sql sql = new Sql(job, quote(md), version(md));
             List<Query> plan = plan(job);
             listener.started(product, plan.size());
 
@@ -132,6 +135,11 @@ public class LocalRunner implements Runner {
                 if (Indicators.unsupported(i, job.flavour()).isPresent()) continue;
                 plan.add(new Query(c.name(), i, c));
             }
+            for (String ref : c.patternRefs()) {
+                Patterns.Pattern p = job.patterns() == null ? null : job.patterns().get(ref);
+                if (p == null) continue;
+                plan.add(new Query(c.name(), p.kind() == Patterns.Kind.SQL ? Indicators.SQL_MATCHING : Indicators.REGEX_MATCHING, c, p));
+            }
         }
         return plan;
     }
@@ -141,11 +149,17 @@ public class LocalRunner implements Runner {
         final Job job;
         final String quote;
         final String table;
+        final String version;
         final Map<String, Long> present = new ConcurrentHashMap<>();
 
         Sql(Job job, String quote) {
+            this(job, quote, null);
+        }
+
+        Sql(Job job, String quote, String version) {
             this.job = job;
             this.quote = quote;
+            this.version = version;
             String t = q(job.table());
             this.table = "none".equals(job.containerKind()) || job.container() == null || job.container().isBlank() ? t : q(job.container()) + "." + t;
         }
@@ -177,6 +191,46 @@ public class LocalRunner implements Runner {
             return q(c.name()) + " = " + (number ? v : "'" + v.replace("'", "''") + "'");
         }
 
+        /** The column as a frequency table groups it: itself, its shape (letters a / A, digits 9), or a part of the date. */
+        String expr(Indicators.Expr e, String column) {
+            String c = q(column);
+            String f = job.flavour();
+            boolean toChar = List.of("PostgreSQL", "Oracle", "Snowflake", "Vertica Database", "EXASolution", "Netezza").contains(f);
+            return switch (e) {
+                case NONE -> c;
+                case PATTERN -> {
+                    String[] m = Indicators.mapping(f);
+                    if (f.equals("MySQL")) {
+                        // MySQL has no TRANSLATE: one REPLACE per character (REPLACE is case-sensitive)
+                        String x = c;
+                        for (int k = 0; k < m[0].length(); k++) {
+                            char from = m[0].charAt(k);
+                            char to = m[1].charAt(k);
+                            if (from != to) x = "REPLACE(" + x + ",'" + from + "','" + to + "')";
+                        }
+                        yield x;
+                    }
+                    yield "TRANSLATE(" + c + ",'" + m[0] + "','" + m[1] + "')";
+                }
+                case YEAR -> toChar ? "TO_CHAR(" + c + ",'YYYY')" : f.equals("MySQL") ? "DATE_FORMAT(" + c + ",'%Y')" : "EXTRACT(YEAR FROM " + c + ")";
+                case QUARTER -> toChar ? "TO_CHAR(" + c + ",'YYYY-\"Q\"Q')"
+                        : f.equals("MySQL") ? "CONCAT(YEAR(" + c + "),'-Q',QUARTER(" + c + "))"
+                                : "EXTRACT(YEAR FROM " + c + ")*10+EXTRACT(QUARTER FROM " + c + ")";
+                case MONTH -> toChar ? "TO_CHAR(" + c + ",'YYYY-MM')" : f.equals("MySQL") ? "DATE_FORMAT(" + c + ",'%Y-%m')"
+                        : "EXTRACT(YEAR FROM " + c + ")*100+EXTRACT(MONTH FROM " + c + ")";
+                case WEEK -> toChar ? "TO_CHAR(" + c + ",'IYYY-\"W\"IW')" : f.equals("MySQL") ? "DATE_FORMAT(" + c + ",'%x-W%v')"
+                        : "EXTRACT(YEAR FROM " + c + ")*100+EXTRACT(WEEK FROM " + c + ")";
+            };
+        }
+
+        /** Not null and not blank: the values pattern matching checks. */
+        String present(String column) {
+            String c = q(column);
+            String trim = List.of("Microsoft SQL Server", "DB2", "Adaptive Server Enterprise | Sybase Adaptive Server IQ").contains(job.flavour())
+                    ? "LTRIM(RTRIM(" + c + "))" : "TRIM(" + c + ")";
+            return c + " IS NOT NULL AND " + trim + " <> ''";
+        }
+
         String countPresent(String column) {
             String w = where(q(column) + " IS NOT NULL");
             return "SELECT COUNT(*) FROM " + table + " WHERE " + w;
@@ -185,7 +239,8 @@ public class LocalRunner implements Runner {
 
     private Runs.Result execute(Connection c, Job job, Sql sql, Query q, Listener listener, Stop stop) {
         Indicators.Indicator i = q.indicator();
-        Indicators.Template t = Indicators.template(i, job.flavour()).orElseThrow();
+        if (q.pattern() != null) return matching(c, job, sql, q, listener, stop);
+        Indicators.Template t = Indicators.template(i, job.flavour(), sql.version).orElseThrow();
         String column = q.column().isEmpty() ? "" : q.column();
         long start = System.nanoTime();
         String text = null;
@@ -234,7 +289,7 @@ public class LocalRunner implements Runner {
                     return report(listener, result(q, v, text, start));
                 }
                 case FREQUENCY -> {
-                    text = sql.fill(t.sql(), column, null, null, null);
+                    text = Indicators.fill(t.sql(), new Indicators.Fill(sql.table, sql.expr(Indicators.expr(i), column), sql.where(null), null, null));
                     List<Runs.Value> values = frequency(c, job, text, q.def(), stop);
                     Runs.Result r = result(q, String.valueOf(values.size()), text, start);
                     listener.result(r, values);
@@ -247,6 +302,74 @@ public class LocalRunner implements Runner {
             Runs.Result r = new Runs.Result(column, i.id(), null, false, message, text, (System.nanoTime() - start) / 1_000_000);
             listener.result(r, null);
             return r;
+        }
+    }
+
+    /**
+     * Pattern matching: how many of the column's values (not null, not blank) match the pattern, and how many don't. A
+     * regular expression runs in the database where its flavour has one (the library's template for it), otherwise
+     * Data Quality reads the distinct values with their counts and checks them itself; a SQL LIKE pattern always runs in
+     * the database. Two figures: match:&lt;ref&gt; and nomatch:&lt;ref&gt;.
+     */
+    private Runs.Result matching(Connection c, Job job, Sql sql, Query q, Listener listener, Stop stop) {
+        Patterns.Pattern p = q.pattern();
+        String column = q.column();
+        long start = System.nanoTime();
+        String text = null;
+        try {
+            long matched;
+            long total;
+            if (p.kind() == Patterns.Kind.REGEX && !inDatabase(job.flavour(), sql.version)) {
+                text = "SELECT " + sql.q(column) + ", COUNT(*) FROM " + sql.table + " WHERE " + sql.where(sql.present(column)) + " GROUP BY " + sql.q(column);
+                java.util.regex.Pattern regex = java.util.regex.Pattern.compile(Patterns.java(p));
+                long[] counts = {0, 0};
+                Statement s = statement(c, job, stop);
+                try (s; ResultSet rs = s.executeQuery(text)) {
+                    while (rs.next()) {
+                        String v = rs.getString(1);
+                        long n = rs.getLong(2);
+                        counts[1] += n;
+                        if (Patterns.matches(regex, v)) counts[0] += n;
+                    }
+                } finally {
+                    stop.remove(s);
+                }
+                matched = counts[0];
+                total = counts[1];
+                text = "-- checked in Data Quality with the Java expression " + Patterns.java(p) + "\n" + text;
+            } else {
+                Indicators.Indicator i = p.kind() == Patterns.Kind.SQL ? Indicators.SQL_MATCHING : Indicators.REGEX_MATCHING;
+                Indicators.Template t = Indicators.template(i, job.flavour(), sql.version).orElseThrow();
+                String literal = Patterns.literal(Patterns.expression(p, job.flavour()).getValue(), job.flavour());
+                text = Indicators.fill(t.sql(), new Indicators.Fill(sql.table, sql.q(column), sql.where(sql.present(column)), null, null, literal));
+                Object[] row = first(c, job, text, stop);
+                matched = row == null || row[0] == null ? 0 : ((Number) row[0]).longValue();
+                total = row == null || row.length < 2 || row[1] == null ? 0 : ((Number) row[1]).longValue();
+            }
+            long ms = (System.nanoTime() - start) / 1_000_000;
+            Runs.Result m = new Runs.Result(column, "match:" + p.ref(), String.valueOf(matched), true, null, text, ms);
+            listener.result(m, null);
+            listener.result(new Runs.Result(column, "nomatch:" + p.ref(), String.valueOf(total - matched), true, null, text, ms), null);
+            return m;
+        } catch (SQLException | RuntimeException e) {
+            String message = stop.stopped() ? "Stopped." : e instanceof SQLException x ? Jdbc.sqlMessage(x) : e.getMessage();
+            Runs.Result r = new Runs.Result(column, "match:" + p.ref(), null, false, message, text, (System.nanoTime() - start) / 1_000_000);
+            listener.result(r, null);
+            return r;
+        }
+    }
+
+    /** Whether a flavour matches regular expressions in the database (else Data Quality checks the distinct values). */
+    static boolean inDatabase(String flavour, String version) {
+        boolean regex = org.talaxia.dq.connections.Catalog.flavour(flavour).map(org.talaxia.dq.connections.Catalog.Flavour::regex).orElse(false);
+        return regex && Indicators.template(Indicators.REGEX_MATCHING, flavour, version).filter(t -> !t.language().equals("SQL")).isPresent();
+    }
+
+    private static String version(DatabaseMetaData md) {
+        try {
+            return md.getDatabaseMajorVersion() + "." + md.getDatabaseMinorVersion();
+        } catch (SQLException | RuntimeException e) {
+            return null;
         }
     }
 

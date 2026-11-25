@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { ColumnDef, IndicatorCatalog, IndicatorDef, IndicatorGroup, Kind } from "../api";
+import type { ColumnDef, IndicatorCatalog, IndicatorDef, IndicatorGroup, Kind, PatternLibrary, PatternView } from "../api";
 
 const KIND_LABEL: Record<Kind, string> = { TEXT: "text", NUMBER: "number", DATE: "date", OTHER: "other" };
 
@@ -29,9 +29,14 @@ export function queryCount(columns: ColumnDef[], catalog: IndicatorCatalog | nul
       if (i.from.length) i.from.forEach((f) => ids.add(f));
       else ids.add(id);
     }
-    n += ids.size;
+    n += ids.size + (c.patterns?.length ?? 0);
   }
   return n;
+}
+
+/** Every pattern the project can use, by reference. */
+export function patternIndex(lib: PatternLibrary | null | undefined): Map<string, PatternView> {
+  return new Map([...(lib?.system ?? []), ...(lib?.project ?? [])].map((p) => [p.ref, p]));
 }
 
 function Check({ state, disabled, onChange, label }: { state: "all" | "some" | "none"; disabled?: boolean; onChange: () => void; label: string }) {
@@ -51,12 +56,15 @@ export function IndicatorGrid({
   catalog,
   onChange,
   readOnly,
+  library,
 }: {
   columns: ColumnDef[];
   catalog: IndicatorCatalog;
   onChange: (columns: ColumnDef[]) => void;
   readOnly?: boolean;
+  library?: PatternLibrary | null;
 }) {
+  const patterns = patternIndex(library);
   const [sel, setSel] = useState<{ column: number; group: string }>({ column: 0, group: catalog.groups[0]?.id ?? "simple" });
   const column = columns[sel.column] ?? columns[0];
   const group = catalog.groups.find((g) => g.id === sel.group) ?? catalog.groups[0];
@@ -133,8 +141,28 @@ export function IndicatorGrid({
                   </div>
                 </td>
                 {catalog.groups.map((g) => {
-                  const s = state(c, g);
                   const on = k === sel.column && g.id === sel.group;
+                  if (g.id === "matching") {
+                    const n = c.patterns?.length ?? 0;
+                    return (
+                      <td key={g.id} className={`cell ${on ? "on" : ""}`} onClick={() => setSel({ column: k, group: g.id })}>
+                        {c.kind !== "TEXT" ? (
+                          <span className="faint" title="Patterns are for text columns">
+                            —
+                          </span>
+                        ) : n ? (
+                          <span className="pcount" title={(c.patterns ?? []).map((r) => patterns.get(r)?.name ?? r).join(", ")}>
+                            {n}
+                          </span>
+                        ) : (
+                          <button className="link small" aria-label={`Patterns for ${c.name}`}>
+                            add
+                          </button>
+                        )}
+                      </td>
+                    );
+                  }
+                  const s = state(c, g);
                   return (
                     <td key={g.id} className={`cell ${on ? "on" : ""}`} onClick={() => setSel({ column: k, group: g.id })}>
                       {s === "na" ? (
@@ -160,7 +188,25 @@ export function IndicatorGrid({
           </tbody>
         </table>
       </div>
-      {column && group && (
+      {column && group && group.id === "matching" && (
+        <aside className="ipanel" aria-label={`${group.label} for ${column.name}`}>
+          <h3>
+            {group.label} · <span className="mono">{column.name}</span>
+          </h3>
+          {column.kind !== "TEXT" ? (
+            <p className="muted small">Patterns are for text columns.</p>
+          ) : (
+            <PatternPicker
+              chosen={column.patterns ?? []}
+              library={library}
+              readOnly={readOnly}
+              regexInDatabase={catalog.regexInDatabase}
+              onChange={(refs) => set(sel.column, { patterns: refs })}
+            />
+          )}
+        </aside>
+      )}
+      {column && group && group.id !== "matching" && (
         <aside className="ipanel" aria-label={`${group.label} for ${column.name}`}>
           <h3>
             {group.label} · <span className="mono">{column.name}</span>
@@ -212,5 +258,74 @@ export function IndicatorGrid({
         </aside>
       )}
     </div>
+  );
+}
+
+/** A column's patterns: the ones chosen, and the library to add from (system patterns by folder, the project's). */
+function PatternPicker({ chosen, library, readOnly, regexInDatabase, onChange }: {
+  chosen: string[];
+  library?: PatternLibrary | null;
+  readOnly?: boolean;
+  regexInDatabase: boolean;
+  onChange: (refs: string[]) => void;
+}) {
+  const index = patternIndex(library);
+  const folders = new Map<string, PatternView[]>();
+  for (const p of library?.system ?? []) folders.set(p.folder, [...(folders.get(p.folder) ?? []), p]);
+  return (
+    <>
+      <p className="muted small" style={{ margin: "4px 0 10px" }}>
+        Values that are not null nor blank are checked; the share that matches shows in the results.{" "}
+        {regexInDatabase ? "Regular expressions run in the database." : "This database has no regular expressions: Data Quality checks the distinct values itself."}
+      </p>
+      <div className="ilist">
+        {chosen.length === 0 && <span className="faint small">No pattern yet.</span>}
+        {chosen.map((ref) => {
+          const p = index.get(ref);
+          return (
+            <div key={ref} className="pchosen">
+              <span className={`pill ${p?.system ? "" : "steward"}`}>{p?.name ?? ref}</span>
+              <span className="faint small">{p ? (p.kind === "SQL" ? "SQL LIKE" : "regex") : "not in the library"}</span>
+              {!readOnly && (
+                <button className="x" style={{ fontSize: 14 }} aria-label={`Remove ${p?.name ?? ref}`} onClick={() => onChange(chosen.filter((r) => r !== ref))}>
+                  ×
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {!readOnly && library && (
+        <label className="field" style={{ marginTop: 12 }}>
+          <span>Add a pattern</span>
+          <select
+            value=""
+            onChange={(e) => {
+              if (e.target.value) onChange([...chosen, e.target.value]);
+            }}
+          >
+            <option value="">Choose…</option>
+            {library.project.length > 0 && (
+              <optgroup label="The project's patterns">
+                {library.project.filter((p) => !chosen.includes(p.ref)).map((p) => (
+                  <option key={p.ref} value={p.ref}>
+                    {p.name}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {[...folders.entries()].map(([f, ps]) => (
+              <optgroup key={f} label={`System · ${f}`}>
+                {ps.filter((p) => !chosen.includes(p.ref)).map((p) => (
+                  <option key={p.ref} value={p.ref}>
+                    {p.name}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </label>
+      )}
+    </>
   );
 }

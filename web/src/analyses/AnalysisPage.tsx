@@ -10,16 +10,20 @@ import {
   type AnalysisView,
   type Column,
   type ColumnDef,
+  type DrillRequest,
   type IndicatorCatalog,
   type MyProject,
+  type PatternLibrary,
+  type PatternView,
   type RunDetail,
   type RunView,
 } from "../api";
+import { DrillDialog } from "./DrillDialog";
 import { Confirm, Dialog } from "../Dialog";
 import { go, href, type AnalysisTab } from "../route";
-import { IndicatorGrid, queryCount } from "./IndicatorGrid";
+import { IndicatorGrid, patternIndex, queryCount } from "./IndicatorGrid";
 import { ColumnPicker, FolderInput, toDef } from "./NewAnalysisDialog";
-import { Progress, ResultsView, RunBadge, STATUS_LABEL } from "./Results";
+import { label as indicatorLabel, Progress, ResultsView, RunBadge, STATUS_LABEL } from "./Results";
 
 export function changed() {
   window.dispatchEvent(new Event("dq-analyses-changed"));
@@ -69,6 +73,12 @@ export function AnalysisPage({
   const [catalog, setCatalog] = useState<IndicatorCatalog | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [library, setLibrary] = useState<PatternLibrary | null>(null);
+  const [drill, setDrill] = useState<{ req: DrillRequest; title: string; count?: number } | null>(null);
+  useEffect(() => {
+    api.patterns(project.id).then(setLibrary).catch(() => setLibrary({ system: [], project: [] }));
+  }, [project.id]);
+  const patterns = useMemo(() => patternIndex(library), [library]);
 
   const load = useCallback(async () => {
     try {
@@ -224,7 +234,13 @@ export function AnalysisPage({
         <>
           {detail && active && <Progress run={detail.run} canStop={steward} onStop={stop} />}
           {detail ? (
-            <ResultsView detail={detail} labels={labels} table={`${a.container ? a.container + "." : ""}${a.table}`} />
+            <ResultsView
+              detail={detail}
+              labels={labels}
+              patterns={patterns}
+              table={`${a.container ? a.container + "." : ""}${a.table}`}
+              onDrill={steward && !active ? (req, title, count) => setDrill({ req, title, count }) : undefined}
+            />
           ) : (
             runs && (
               <div className="card empty">
@@ -245,9 +261,20 @@ export function AnalysisPage({
         </>
       )}
       {tab === "source" && <SourceTab a={a} project={project} steward={steward} catalog={catalog} onSave={save} />}
-      {tab === "indicators" && catalog && <IndicatorsTab a={a} catalog={catalog} steward={steward} onSave={save} />}
+      {tab === "indicators" && catalog && <IndicatorsTab a={a} catalog={catalog} steward={steward} onSave={save} library={library} />}
       {tab === "options" && <OptionsTab a={a} project={project} steward={steward} folders={folders} onSave={save} onChanged={setA} />}
-      {tab === "history" && runs && <HistoryTab project={project} a={a} runs={runs} />}
+      {tab === "history" && runs && <HistoryTab project={project} a={a} runs={runs} labels={labels} patterns={patterns} />}
+      {drill && detail && (
+        <DrillDialog
+          project={project.id}
+          runId={detail.run.id}
+          request={drill.req}
+          title={drill.title}
+          count={drill.count}
+          source={`${a.connectionName} · ${a.container ? a.container + "." : ""}${a.table}`}
+          onClose={() => setDrill(null)}
+        />
+      )}
     </div>
   );
 }
@@ -381,11 +408,12 @@ function SourceTab({ a, project, steward, catalog, onSave }: {
   );
 }
 
-function IndicatorsTab({ a, catalog, steward, onSave }: {
+function IndicatorsTab({ a, catalog, steward, onSave, library }: {
   a: AnalysisView;
   catalog: IndicatorCatalog;
   steward: boolean;
   onSave: (p: Partial<AnalysisBody>, m: string) => Promise<boolean>;
+  library: PatternLibrary | null;
 }) {
   const [cols, setCols] = useState<ColumnDef[]>(a.definition.columns);
   useEffect(() => setCols(a.definition.columns), [a]);
@@ -394,7 +422,7 @@ function IndicatorsTab({ a, catalog, steward, onSave }: {
     <>
       <SaveBar dirty={dirty} onSave={() => onSave({ columns: cols }, "Indicators saved.")} onDiscard={() => setCols(a.definition.columns)} />
       <section className="card pad">
-        <IndicatorGrid columns={cols} catalog={catalog} onChange={setCols} readOnly={!steward} />
+        <IndicatorGrid columns={cols} catalog={catalog} onChange={setCols} readOnly={!steward} library={library} />
         <div className="note" style={{ marginTop: 8 }}>
           About {queryCount(cols, catalog)} queries per run. Greyed: the connection's SQL flavour ({a.flavourLabel}) can't run it, the reason on hover.
         </div>
@@ -527,46 +555,181 @@ function OptionsTab({ a, project, steward, folders, onSave, onChanged }: {
   );
 }
 
-function HistoryTab({ project, a, runs }: { project: MyProject; a: AnalysisView; runs: RunView[] }) {
+/** Which way a change goes for quality: fewer nulls is better, a higher score is better; others say nothing. */
+function direction(indicator: string): 1 | -1 | 0 {
+  if (["nullCount", "blankCount", "duplicateCount", "defaultValueCount"].includes(indicator) || indicator.startsWith("nomatch:")) return -1;
+  if (indicator === "score" || indicator.startsWith("match:")) return 1;
+  return 0;
+}
+
+interface Change {
+  column: string;
+  indicator: string;
+  label: string;
+  before?: string | null;
+  after?: string | null;
+}
+
+/** The figures of two runs side by side: column, indicator, older, newer. Frequency tables are left out. */
+export function compare(older: RunDetail, newer: RunDetail, labels: Record<string, string>, patterns: Map<string, PatternView>): Change[] {
+  const out: Change[] = [];
+  const key = (c: string, i: string) => `${c}\u0000${i}`;
+  const a = new Map(older.results.filter((r) => r.ok && !r.indicator.endsWith("Table")).map((r) => [key(r.column, r.indicator), r.value ?? null]));
+  const b = new Map(newer.results.filter((r) => r.ok && !r.indicator.endsWith("Table")).map((r) => [key(r.column, r.indicator), r.value ?? null]));
+  const keys = [...new Set([...a.keys(), ...b.keys()])];
+  const order = new Map(newer.definition.columns.map((c, k) => [c.name, k]));
+  keys.sort((x, y) => {
+    const [cx] = x.split("\u0000");
+    const [cy] = y.split("\u0000");
+    return (cx === "" ? -1 : order.get(cx) ?? 999) - (cy === "" ? -1 : order.get(cy) ?? 999);
+  });
+  const fmt = (v?: number) => (v === undefined ? undefined : v.toFixed(1));
+  out.push({ column: "", indicator: "score", label: "Score", before: fmt(older.scores[""]), after: fmt(newer.scores[""]) });
+  for (const k of keys) {
+    const [column, indicator] = k.split("\u0000");
+    out.push({ column, indicator, label: indicatorLabel(indicator, labels, patterns), before: a.get(k), after: b.get(k) });
+  }
+  for (const c of newer.definition.columns) {
+    if (older.scores[c.name] !== undefined || newer.scores[c.name] !== undefined)
+      out.push({ column: c.name, indicator: "score", label: "Score", before: fmt(older.scores[c.name]), after: fmt(newer.scores[c.name]) });
+  }
+  return out;
+}
+
+function HistoryTab({ project, a, runs, labels, patterns }: {
+  project: MyProject;
+  a: AnalysisView;
+  runs: RunView[];
+  labels: Record<string, string>;
+  patterns: Map<string, PatternView>;
+}) {
+  const [picked, setPicked] = useState<number[]>(() => runs.filter((r) => r.status !== "QUEUED" && r.status !== "RUNNING").slice(0, 2).map((r) => r.id));
+  const [pair, setPair] = useState<[RunDetail, RunDetail] | null>(null);
+  const [unchanged, setUnchanged] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
+
+  useEffect(() => {
+    setPair(null);
+    if (picked.length !== 2) return;
+    const [x, y] = [...picked].sort((p, q) => p - q);
+    Promise.all([api.run(project.id, x), api.run(project.id, y)])
+      .then(([o, n]) => setPair([o, n]))
+      .catch((e) => setError(e instanceof Error ? e.message : String(e)));
+  }, [project.id, picked]);
+
+  const toggle = (id: number) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id].slice(-2)));
+
   if (!runs.length) return <div className="card empty">No runs yet.</div>;
+  const list = showAll ? runs : runs.slice(0, 12);
+  const changes = pair ? compare(pair[0], pair[1], labels, patterns) : [];
+  const differ = (c: Change) => (c.before ?? "") !== (c.after ?? "");
+  const rows = changes.filter((c) => unchanged || differ(c));
+  const when = (r: RunView) => shortDate(r.startedAt ?? r.queuedAt);
   return (
-    <section className="card">
-      <table className="list">
-        <thead>
-          <tr>
-            <th>Started</th>
-            <th>Status</th>
-            <th>By</th>
-            <th className="num">Version</th>
-            <th className="num">Rows</th>
-            <th className="num">Score</th>
-            <th className="num">Queries</th>
-            <th className="num">Run time</th>
-          </tr>
-        </thead>
-        <tbody>
-          {runs.map((r) => (
-            <tr key={r.id} className="click" onClick={() => go({ page: "analysis", project: project.id, analysis: a.id, tab: "results", run: r.id })}>
-              <td title={fullDate(r.startedAt ?? r.queuedAt)}>{shortDate(r.startedAt ?? r.queuedAt)}</td>
-              <td>
-                <RunBadge run={r} />
-              </td>
-              <td>{r.startedBy}</td>
-              <td className="num">{r.version}</td>
-              <td className="num">{num(r.rowCount)}</td>
-              <td className="num">{pct(r.score)}</td>
-              <td className="num">
-                {r.queriesDone}
-                {r.queriesFailed ? <span className="bad"> ({r.queriesFailed} failed)</span> : ""}
-              </td>
-              <td className="num">{duration(r.millis)}</td>
+    <div className="two history">
+      <section className="card">
+        <div style={{ padding: "12px 14px" }}>
+          <h2>
+            Runs <span className="muted small">newest first · pick two to compare</span>
+          </h2>
+        </div>
+        <table className="list">
+          <thead>
+            <tr>
+              <th />
+              <th>Started</th>
+              <th>Status</th>
+              <th>By</th>
+              <th className="num">Version</th>
+              <th className="num">Score</th>
+              <th className="num">Run time</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
-      <div className="note" style={{ padding: "8px 14px 12px" }}>
-        Runs are kept for Administration › Settings, keep runs for. Comparing two runs comes in Data Quality 0.3.0.
-      </div>
-    </section>
+          </thead>
+          <tbody>
+            {list.map((r) => (
+              <tr key={r.id} className={picked.includes(r.id) ? "sel" : ""}>
+                <td>
+                  <input type="checkbox" aria-label={`Compare the run of ${when(r)}`} checked={picked.includes(r.id)} onChange={() => toggle(r.id)} />
+                </td>
+                <td title={fullDate(r.startedAt ?? r.queuedAt)}>
+                  <a href={href({ page: "analysis", project: project.id, analysis: a.id, tab: "results", run: r.id })}>{when(r)}</a>
+                </td>
+                <td>
+                  <RunBadge run={r} />
+                </td>
+                <td>{r.startedBy}</td>
+                <td className="num">v{r.version}</td>
+                <td className="num">{pct(r.score)}</td>
+                <td className="num">{duration(r.millis)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {runs.length > list.length && (
+          <div className="note" style={{ padding: "8px 14px 12px" }}>
+            {runs.length - list.length} older runs ·{" "}
+            <button className="link small" onClick={() => setShowAll(true)}>
+              Show all
+            </button>
+          </div>
+        )}
+      </section>
+      <section className="card">
+        <div style={{ padding: "12px 14px" }}>
+          <h2>Compare two runs</h2>
+          {pair ? (
+            <div className="muted small">
+              {when(pair[1].run)} against {when(pair[0].run)} ·{" "}
+              {pair[0].run.version === pair[1].run.version ? "same analysis version" : `versions ${pair[0].run.version} and ${pair[1].run.version}: their columns or indicators differ`} ·{" "}
+              {unchanged ? "all figures" : "only changed figures"}
+            </div>
+          ) : (
+            <div className="muted small">{picked.length === 2 ? "Reading…" : "Pick two runs on the left."}</div>
+          )}
+        </div>
+        {error && <div className="error">{error}</div>}
+        {pair && (
+          <>
+            {rows.length === 0 ? (
+              <div className="empty">No figure changed.</div>
+            ) : (
+              <table className="list">
+                <thead>
+                  <tr>
+                    <th>Column</th>
+                    <th>Indicator</th>
+                    <th className="num">{when(pair[0].run)}</th>
+                    <th className="num">{when(pair[1].run)}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((c) => {
+                    const d = direction(c.indicator);
+                    const delta = Number(c.after) - Number(c.before);
+                    const cls = !differ(c) || !d || !Number.isFinite(delta) ? "" : delta * d > 0 ? "better" : "worse";
+                    return (
+                      <tr key={`${c.column}.${c.indicator}`}>
+                        <td className="mono">{c.column || "(table)"}</td>
+                        <td>{c.label}</td>
+                        <td className="num">{c.indicator === "score" ? pct(c.before ? Number(c.before) : undefined) : num(c.before)}</td>
+                        <td className={`num ${cls}`}>{c.indicator === "score" ? pct(c.after ? Number(c.after) : undefined) : num(c.after)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+            <div className="note" style={{ padding: "8px 14px 12px", display: "flex", gap: 12 }}>
+              <label className="check">
+                <input type="checkbox" checked={unchanged} onChange={() => setUnchanged(!unchanged)} />
+                Show unchanged figures
+              </label>
+              <span style={{ marginLeft: "auto" }}>Red: worse for quality · green: better</span>
+            </div>
+          </>
+        )}
+      </section>
+    </div>
   );
 }

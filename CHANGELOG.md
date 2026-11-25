@@ -3,6 +3,29 @@
 What changed in each version of Talaxia Data Quality. Versions follow semantic versioning: the middle number grows with
 new features, the last with fixes only. Each version is a Git tag (`v0.1.0`); `scripts/update.sh 0.1.0` installs it.
 
+## Unreleased
+
+Patterns, dates, the rows behind a figure, and comparing runs.
+
+- **Pattern frequency** (text): the most and least frequent shapes of the values, letters as `a` / `A` and digits as
+  `9`, with tdq-studio-se's character mapping (TRANSLATE, or REPLACE on MySQL).
+- **Date frequency** (dates): values per year, quarter, month and ISO week, most and least frequent.
+- **Pattern library** (Explorer > Libraries > Patterns): the 85 system patterns of tdq-studio-se, read-only, by folder,
+  with their expression per database and a tester (*Try it*); each project's own patterns: new, or copied from a system
+  one and changed (*Copy to … patterns*), changed and deleted (not while an analysis uses them).
+- **Pattern matching**: patterns chosen per text column (Indicators › Pattern matching). Regular expressions run in the
+  database where its flavour has them, with the template for the database's version (MySQL 8: `REGEXP_LIKE`); otherwise
+  Data Quality checks the column's distinct values itself. SQL LIKE patterns run in the database. The results show each
+  pattern's match share and the values that don't match; they count in the score.
+- **The rows behind a figure** (Data Stewards): a click on a count opens the first 100 rows behind it, fetched live
+  with the run's analysis version and row filter, never stored, with the SQL used; profiled columns or all, a filter,
+  leading and trailing spaces marked. The audit log records the look (`rows.viewed`), not the values.
+- **History: compare two runs**, figure by figure, only the changed ones or all, red for worse and green for better.
+- Indicator templates are chosen by the database's version where the library has several (MySQL 8, Oracle 10).
+- Score: a column's values pass when not null, not blank and matching one of its patterns.
+- Test kit: pattern and date frequency, five patterns (four system, one made in the project) and five drill-downs
+  checked; 278 figures per database, all matching on PostgreSQL 16 and MySQL 8.0.
+
 ## 0.2.1 (2026-11-25)
 
 - **Results**: the table's columns are listed on the left, in the table's order, each with its data type and score;

@@ -106,7 +106,7 @@ class AnalysesApiTest extends ApiTest {
     @Test
     void profilesTheColumnsWithTheLibrarysSql() throws Exception {
         JsonNode ind = body(mvc.perform(get("/api/indicators?flavour=SQL").session(admin)).andExpect(status().isOk()));
-        assertThat(ind.path("groups").size()).isEqualTo(4);
+        assertThat(ind.path("groups").size()).isEqualTo(7);
         assertThat(ind.path("groups").get(0).path("indicators").toString()).contains("Null count");
 
         Map<String, Object> email = column("EMAIL", "TEXT", List.of("nullCount", "blankCount", "distinctCount", "uniqueCount", "duplicateCount",
@@ -272,6 +272,69 @@ class AnalysesApiTest extends ApiTest {
         List<String> actions = new ArrayList<>();
         audit.forEach(e -> actions.add(e.path("action").asText()));
         assertThat(actions).contains("runs.started");
+    }
+
+    @Test
+    void patternsShapesDatesAndTheRowsBehindAFigure() throws Exception {
+        // the library: system patterns read-only, the project's own
+        JsonNode lib = body(mvc.perform(get("/api/projects/" + project + "/patterns").session(admin)).andExpect(status().isOk()));
+        assertThat(lib.path("system").size()).isEqualTo(85);
+        String email = null;
+        for (JsonNode p : lib.path("system")) if (p.path("name").asText().equals("Email Address")) email = p.path("ref").asText();
+        assertThat(email).isEqualTo("sys:internet/Email Address");
+        send(post("/api/projects/" + project + "/patterns"), admin, Map.of("name", "Bad", "kind", "REGEX", "expressions", Map.of("SQL", "[a-")))
+                .andExpect(status().isBadRequest());
+        JsonNode se = body(send(post("/api/projects/" + project + "/patterns"), admin,
+                Map.of("name", "Swedish domain", "kind", "REGEX", "expressions", Map.of("SQL", "\\.se$"))).andExpect(status().isCreated()));
+        String mine = se.path("ref").asText();
+        // the tester checks as Data Quality does
+        JsonNode t = body(send(post("/api/patterns/test"), admin, Map.of("kind", "REGEX", "expression", "\\.se$", "values", List.of("a@x.se", "b@y.com"))));
+        assertThat(t.get(0).path("matches").asBoolean()).isTrue();
+        assertThat(t.get(1).path("matches").asBoolean()).isFalse();
+
+        Map<String, Object> e = column("EMAIL", "TEXT", List.of("nullCount", "blankCount", "patternFrequencyTable"));
+        e.put("patterns", List.of(email, mine, "sys:internet/Email Gmail from Google"));
+        Map<String, Object> born = column("BORN", "DATE", List.of("yearFrequencyTable", "monthFrequencyTable"));
+        long id = body(send(post("/api/projects/" + project + "/analyses"), admin, analysis("Shapes", List.of(e, born))).andExpect(status().isCreated()))
+                .path("id").asLong();
+        JsonNode d = runToEnd(id);
+        assertThat(d.path("run").path("status").asText()).as(d.toString()).isEqualTo("SUCCEEDED");
+        Map<String, String> f = figures(d);
+        // 6 values not null nor blank: a@x.se twice, bb@y.com, cccc@zz.org, d@x.se, e@x.se; all well formed, 4 Swedish
+        assertThat(f).containsEntry("EMAIL.match:" + email, "6").containsEntry("EMAIL.nomatch:" + email, "0")
+                .containsEntry("EMAIL.match:" + mine, "4").containsEntry("EMAIL.nomatch:" + mine, "2")
+                .containsEntry("EMAIL.match:sys:internet/Email Gmail from Google", "0");
+        // the generic SQL has no regular expressions: Data Quality checks the distinct values itself
+        assertThat(find(d.path("results"), "EMAIL", "match:" + mine).path("sql").asText()).startsWith("-- checked in Data Quality");
+        assertThat(find(d.path("results"), "EMAIL", "match:sys:internet/Email Gmail from Google").path("sql").asText()).contains("LIKE '%@gmail.com'");
+        // score: 2 nulls, 2 blanks, and the values matching none of the patterns (Email Address: none) → 6 of 10
+        assertThat(d.path("scores").path("EMAIL").asDouble()).isEqualTo(60.0);
+        assertThat(d.path("values").path("EMAIL").path("patternFrequencyTable").toString()).contains("\"a@a.aa\"", "\"aaaa@aa.aaa\"");
+        assertThat(d.path("values").path("BORN").path("yearFrequencyTable").toString()).contains("\"value\":\"1980\"");
+        assertThat(d.path("values").path("BORN").path("monthFrequencyTable").toString()).contains("\"value\":\"199006\"");
+
+        // the rows behind figures, fetched live
+        long run = d.path("run").path("id").asLong();
+        String rows = "/api/projects/" + project + "/runs/" + run + "/rows";
+        JsonNode nulls = body(send(post(rows), admin, Map.of("column", "EMAIL", "kind", "null")).andExpect(status().isOk()));
+        assertThat(nulls.path("rows").size()).isEqualTo(2);
+        assertThat(nulls.path("columns").toString()).isEqualTo("[\"EMAIL\",\"BORN\"]");
+        JsonNode notSe = body(send(post(rows), admin, Map.of("column", "EMAIL", "kind", "nomatch", "pattern", mine, "allColumns", true)));
+        assertThat(notSe.path("rows").size()).isEqualTo(2);
+        assertThat(notSe.path("columns").size()).isEqualTo(5);
+        assertThat(notSe.path("sql").asText()).startsWith("-- the rows are checked in Data Quality");
+        JsonNode dup = body(send(post(rows), admin, Map.of("column", "EMAIL", "kind", "duplicate")));
+        assertThat(dup.path("rows").size()).isEqualTo(2); // a@x.se twice (NULL never equals NULL in IN)
+        JsonNode shape = body(send(post(rows), admin, Map.of("column", "EMAIL", "kind", "value", "indicator", "patternFrequencyTable", "value", "a@a.aa")));
+        assertThat(shape.path("rows").size()).isEqualTo(4);
+        JsonNode year = body(send(post(rows), admin, Map.of("column", "BORN", "kind", "value", "indicator", "yearFrequencyTable", "value", "1980")));
+        assertThat(year.path("rows").size()).isEqualTo(1);
+
+        // a pattern in use can't be deleted; an unknown one can't be chosen
+        send(delete("/api/projects/" + project + "/patterns/" + se.path("id").asLong()), admin, null).andExpect(status().isConflict());
+        Map<String, Object> wrong = column("EMAIL", "TEXT", List.of());
+        wrong.put("patterns", List.of("p:999999"));
+        send(post("/api/projects/" + project + "/analyses"), admin, analysis("Wrong", List.of(wrong))).andExpect(status().isBadRequest());
     }
 
     static JsonNode find(JsonNode results, String column, String indicator) {

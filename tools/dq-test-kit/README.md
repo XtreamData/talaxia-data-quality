@@ -26,7 +26,10 @@ on purpose:
 | `created_at` | timestamp | none |
 
 `expected/customers.json` holds every figure Data Quality's indicators must give for every column: counts, lengths,
-minimum, maximum, mean, median, quartiles, and the top and bottom 20 values. They are computed by `generate.py` from the
+minimum, maximum, mean, median, quartiles, the top and bottom 20 values, shapes (pattern frequency) and dates (year,
+quarter, month, ISO week), and the matches of five patterns: Email Address and Email Gmail from Google (SQL LIKE) on
+`email`, Phone Number on `phone`, DE Postleitzahl on `postal_code` (system patterns), and *ISO country code*
+(`^[A-Z]{2}$`) on `country`, which `run.py` makes as a project pattern. They are computed by `generate.py` from the
 rows, following the SQL of the indicator library: for example `NULL` counts as one value for distinct, unique and
 duplicate counts, as `SELECT DISTINCT` and `GROUP BY` do.
 
@@ -56,17 +59,19 @@ python3 run.py --password '<the Data Quality admin password>'
 ```
 
 It signs in to Data Quality (`--url`, default `http://localhost:8090`), makes the project *DQ test kit* (or reuses it),
-a connection to each database, an analysis *Customers on postgres* / *Customers on mysql* of all 14 columns with every
-indicator that applies, runs them and compares the figures:
+a connection to each database, the project pattern *ISO country code*, an analysis *Customers on postgres* /
+*Customers on mysql* of all 14 columns with every indicator that applies and the five patterns, runs them, compares the
+figures, and checks the rows behind five of them (nulls, blanks, the default value, the e-mails that don't match, a
+country value):
 
 ```
 Project DQ test kit (1) on http://localhost:8090
   postgres: PostgreSQL 16.15
-  postgres: run 3 SUCCEEDED in 0.6 s, 229 queries, score 97.4 %
-  postgres: all 234 figures match
+  postgres: run 8 SUCCEEDED in 0.8 s, 268 queries, score 93.8 %
+  postgres: all 278 figures match
   mysql: MySQL 8.0.46
-  mysql: run 4 SUCCEEDED in 0.9 s, 229 queries, score 97.4 %
-  mysql: all 234 figures match
+  mysql: run 9 SUCCEEDED in 1.2 s, 268 queries, score 93.8 %
+  mysql: all 278 figures match
 ```
 
 It exits with 1 when a figure differs and lists them. `--databases postgres` runs one only; `--pg-host`, `--pg-port`,

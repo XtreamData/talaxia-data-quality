@@ -30,7 +30,11 @@ public class Analyses {
      * countsOnly: frequency tables keep counts, no values (personal data).
      */
     public record ColumnDef(String name, String type, Integer size, Integer scale, Boolean nullable, String kind, String defaultValue,
-            Boolean countsOnly, List<String> indicators) {
+            Boolean countsOnly, List<String> indicators, List<String> patterns) {
+        public List<String> patternRefs() {
+            return patterns == null ? List.of() : patterns;
+        }
+
         public Indicators.Kind kindValue() {
             try {
                 return Indicators.Kind.valueOf(kind == null ? "OTHER" : kind);
@@ -218,7 +222,10 @@ public class Analyses {
                 throw new IllegalArgumentException("Default value count on " + name + " needs the default value.");
             }
             if (def != null && def.length() > 200) throw new IllegalArgumentException("A default value has at most 200 characters.");
-            columns.add(new ColumnDef(name, c.type(), c.size(), c.scale(), c.nullable(), kind.name(), def, c.hidden(), List.copyOf(chosen)));
+            List<String> patterns = new ArrayList<>(new LinkedHashSet<>(c.patternRefs()));
+            if (!patterns.isEmpty() && kind != Indicators.Kind.TEXT) throw new IllegalArgumentException("Patterns are for text columns: " + name + " is not text.");
+            if (patterns.size() > 20) throw new IllegalArgumentException("A column has at most 20 patterns.");
+            columns.add(new ColumnDef(name, c.type(), c.size(), c.scale(), c.nullable(), kind.name(), def, c.hidden(), List.copyOf(chosen), List.copyOf(patterns)));
         }
         String filter = trim(b.rowFilter());
         if (filter != null) {
