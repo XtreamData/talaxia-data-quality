@@ -3,6 +3,15 @@
 What changed in each version of Talaxia Data Quality. Versions follow semantic versioning: the middle number grows with
 new features, the last with fixes only. Each version is a Git tag (`v0.1.0`); `scripts/update.sh 0.1.0` installs it.
 
+## Unreleased
+
+- `scripts/update.sh` refuses to run outside a checkout of Data Quality (its `docker-compose.yml` and Git origin are
+  checked), so it can no longer start another repository's stack a second time. It also checks that the studio folder
+  really holds the studio.
+- When it gives the studio the drivers token the first time, `scripts/update.sh` restarts only the studio's server
+  (`--no-deps`), leaving its database and other services running.
+- The tdq-studio-se assessment and the stage 1 spec are in `docs/`.
+
 ## 0.1.0 (2026-11-24)
 
 The first version: the application and its connections. Profiling comes in 0.2.0.

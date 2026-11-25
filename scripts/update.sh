@@ -11,6 +11,20 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# Refuse to run anywhere but a checkout of Data Quality: run in another repository (the studio, say), "docker compose up"
+# would start that repository's stack a second time under this folder's name.
+is_dq() { # folder
+  grep -qs '^name: talaxia-dq$' "$1/docker-compose.yml" && grep -qs '^  dq-server:' "$1/docker-compose.yml"
+}
+origin=$(git remote get-url origin 2>/dev/null || true)
+if ! is_dq . || [ -z "$origin" ] || ! printf '%s' "$origin" | grep -qiE 'talaxia-data-quality(\.git)?/?$'; then
+  echo "$(pwd) is not a checkout of Talaxia Data Quality (its Git origin: ${origin:-none})." >&2
+  echo "Nothing was changed. Clone it into its own folder and run the script from there:" >&2
+  echo "  git clone https://github.com/XtreamData/talaxia-data-quality ~/talaxia-data-quality" >&2
+  echo "  ~/talaxia-data-quality/scripts/update.sh" >&2
+  exit 1
+fi
+
 studio=""
 if grep -qs '^TALAXIA_STUDIO_DIR=' .env; then
   studio=$(grep '^TALAXIA_STUDIO_DIR=' .env | tail -1 | cut -d= -f2-)
@@ -19,6 +33,11 @@ studio=${studio:-$HOME/talaxia-web-studio}
 if [ ! -f "$studio/docker-compose.yml" ]; then
   echo "The studio is not at $studio. Put its folder in .env, for example:" >&2
   echo "  echo TALAXIA_STUDIO_DIR=/home/me/talaxia-web-studio >> .env" >&2
+  exit 1
+fi
+if [ "$(cd "$studio" && pwd -P)" = "$(pwd -P)" ] || is_dq "$studio" || ! grep -qsE '^[[:space:]]{2,4}server:[[:space:]]*$' "$studio/docker-compose.yml"; then
+  echo "$studio does not hold the studio (Talaxia Web Studio): its docker-compose.yml has no \"server\" service," >&2
+  echo "or it is Data Quality itself. Nothing was changed. Set the studio's folder in .env (TALAXIA_STUDIO_DIR)." >&2
   exit 1
 fi
 
@@ -60,8 +79,9 @@ else
   setenv .env TALAXIA_DQ_TOKEN "$token"
   touch "$studio/.env"
   setenv "$studio/.env" TALAXIA_DQ_TOKEN "$token"
-  echo "Gave the studio the drivers token (TALAXIA_DQ_TOKEN) and restarted its server to take it."
-  (cd "$studio" && docker compose up -d server)
+  echo "Gave the studio the drivers token (TALAXIA_DQ_TOKEN); restarting only its server to take it."
+  # --no-deps: recreate the server container alone, leaving the studio's database and other services running
+  (cd "$studio" && docker compose up -d --no-deps server)
 fi
 
 if ! docker network inspect talaxia > /dev/null 2>&1; then
