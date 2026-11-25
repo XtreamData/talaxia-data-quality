@@ -33,7 +33,7 @@ import org.apache.commons.text.similarity.LongestCommonSubsequence;
 /**
  * The functions of match analyses: similarities for match rules (0 to 1) and keys for blocking. All of Apache Commons
  * Text's similarities and Commons Codec's phonetic encoders, and a few of Data Quality's own (exact, Jaro, q-grams).
- * Talend's dataquality-record-linkage adds its functions here when its repository can be reached from the build.
+ * Talend's dataquality-record-linkage is not used (left out of the spec, 2026-11-25).
  *
  * <p>
  * Values are compared trimmed and in lower case, except by Exact; a phonetic function gives 1 when both values encode

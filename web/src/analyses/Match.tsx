@@ -543,7 +543,6 @@ export function MatchingTab({ a, project, steward, cols, onSave }: {
               </div>
               <div className="note">
                 A pair's score: the weighted mean of its columns' similarities (0 to 1). Between the two thresholds: to review. Values are compared trimmed and in lower case, except by Exact.
-                {functions && ` ${functions.note}`}
               </div>
             </section>
           )}
