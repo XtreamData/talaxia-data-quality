@@ -9,9 +9,11 @@ prototype, Data Quality stands alone: its own users, roles, projects and storage
 from Talaxia: the JDBC drivers, which the studio keeps and administrators upload in the Ops Center. Joining the Ops
 Center (one sign-in, users, projects, settings, audit trail) comes after the prototype.
 
-Spec: Claude Doc *Talaxia Data Quality — column profiling (DQ stage 1): functional spec*; mockup: Design canvas
-*Talaxia Data Quality stage 1 mockup* (approved 2026-11-24). The indicators and patterns come from Talaxie Open Studio
-for Data Quality ([tdq-studio-se](https://github.com/Talaxie/tdq-studio-se)); its desktop code is not ported.
+Spec: [docs/spec-stage1.md](docs/spec-stage1.md) (copy of the Claude Doc *Talaxia Data Quality — column profiling
+(DQ stage 1): functional spec*); mockup: Design canvas *Talaxia Data Quality stage 1 mockup* (approved 2026-11-24). The
+indicators and patterns come from Talaxie Open Studio for Data Quality
+([tdq-studio-se](https://github.com/Talaxie/tdq-studio-se)); its desktop code is not ported, see
+[docs/assessment.md](docs/assessment.md).
 
 | Release | Contents | Status |
 |---|---|---|
