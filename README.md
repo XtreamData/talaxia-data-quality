@@ -4,7 +4,7 @@ Profiling the tables of databases: which values are missing, duplicated, out of 
 application beside [Talaxia Web Studio](https://github.com/XtreamData/talaxia-web-studio) and the
 [Talaxia Ops Center](https://github.com/XtreamData/talaxia-ops-center).
 
-Version **0.5.0** (see [CHANGELOG.md](CHANGELOG.md)). Status: **prototype, stage 1 in progress**. While it is a
+Version **0.6.0** (see [CHANGELOG.md](CHANGELOG.md)). Status: **prototype, stage 1 in progress**. While it is a
 prototype, Data Quality stands alone: its own users, roles, projects and storage (one SQLite file). It borrows one thing
 from Talaxia: the JDBC drivers, which the studio keeps and administrators upload in the Ops Center. Joining the Ops
 Center (one sign-in, users, projects, settings, audit trail) comes after the prototype.
