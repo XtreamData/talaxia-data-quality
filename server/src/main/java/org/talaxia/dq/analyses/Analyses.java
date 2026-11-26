@@ -49,7 +49,7 @@ public class Analyses {
     }
 
     /** The kinds of analysis; match and correlation come in later releases. */
-    public static final List<String> KINDS = List.of("column", "redundancy", "dependency", "match");
+    public static final List<String> KINDS = List.of("column", "redundancy", "dependency", "match", "correlation");
 
     /**
      * A redundancy analysis: the values of key columns of table A (the analysis's table) looked for in table B, which may
@@ -110,11 +110,35 @@ public class Analyses {
         }
     }
 
-    /** What an analysis runs: the columns of a column analysis, or its redundancy, dependencies or matching. */
+    /**
+     * A correlation (tdq-studio-se's column set correlations): NOMINAL counts the combinations of the group columns;
+     * NUMERIC gives per group the count, minimum, average and maximum of a number (the measure); DATE the first and last
+     * date. countsOnly: the groups' values are not kept, only their figures.
+     */
+    public record CorrelationItem(String kind, List<String> groupBy, String measure, Boolean countsOnly) {
+        /** How results name it: the group columns, then the measure, joined by ×. */
+        public String key() {
+            return String.join(" \u00d7 ", groupBy) + (measure == null ? "" : " \u00d7 " + measure);
+        }
+
+        public boolean hidden() {
+            return Boolean.TRUE.equals(countsOnly);
+        }
+    }
+
+    /** A correlation analysis: its correlations, each run on its own. */
+    public record Correlation(List<CorrelationItem> items) {
+    }
+
+    /** What an analysis runs: the columns of a column analysis, or its redundancy, dependencies, matching or correlations. */
     public record Definition(List<ColumnDef> columns, String rowFilter, int frequencyValues, Redundancy redundancy, Dependency dependency,
-            Match match) {
+            Match match, Correlation correlation) {
         public Definition(List<ColumnDef> columns, String rowFilter, int frequencyValues) {
-            this(columns, rowFilter, frequencyValues, null, null, null);
+            this(columns, rowFilter, frequencyValues, null, null, null, null);
+        }
+
+        public Definition(List<ColumnDef> columns, String rowFilter, int frequencyValues, Redundancy redundancy, Dependency dependency, Match match) {
+            this(columns, rowFilter, frequencyValues, redundancy, dependency, match, null);
         }
 
         public Definition {
@@ -123,13 +147,15 @@ public class Analyses {
 
         /** column, redundancy, dependency or match. */
         public static String kindOf(Definition d) {
-            return d.redundancy() != null ? "redundancy" : d.dependency() != null ? "dependency" : d.match() != null ? "match" : "column";
+            return d.redundancy() != null ? "redundancy" : d.dependency() != null ? "dependency" : d.match() != null ? "match"
+                    : d.correlation() != null ? "correlation" : "column";
         }
     }
 
     /** What a Data Steward sends. kind: column (the default), redundancy or dependency. containerKind: schema, catalog (MySQL) or none. */
     public record Body(String name, String folder, String kind, Long connectionId, String containerKind, String container, String table,
-            List<ColumnDef> columns, String rowFilter, Integer frequencyValues, Redundancy redundancy, Dependency dependency, Match match) {
+            List<ColumnDef> columns, String rowFilter, Integer frequencyValues, Redundancy redundancy, Dependency dependency, Match match,
+            Correlation correlation) {
         public String kindValue() {
             return kind == null || kind.isBlank() ? "column" : kind;
         }
@@ -282,7 +308,9 @@ public class Analyses {
             case "dependency" -> new Definition(List.of(), rowFilter(b.rowFilter()), frequencyValues(b, defaultFrequencyValues), null,
                     dependency(b.dependency()), null);
             case "match" -> new Definition(List.of(), rowFilter(b.rowFilter()), 20, null, null, match(b.match()));
-            default -> throw new IllegalArgumentException("kind: column, redundancy, dependency or match.");
+            case "correlation" -> new Definition(List.of(), rowFilter(b.rowFilter()), frequencyValues(b, defaultFrequencyValues), null, null, null,
+                    correlation(b.correlation()));
+            default -> throw new IllegalArgumentException("kind: column, redundancy, dependency, match or correlation.");
         };
     }
 
@@ -327,6 +355,34 @@ public class Analyses {
             out.add(c);
         }
         return new Dependency(List.copyOf(out), d.nulls());
+    }
+
+    static Correlation correlation(Correlation c) {
+        if (c == null || c.items() == null || c.items().isEmpty()) throw new IllegalArgumentException("Add at least one correlation.");
+        if (c.items().size() > 50) throw new IllegalArgumentException("An analysis has at most 50 correlations.");
+        List<CorrelationItem> out = new ArrayList<>();
+        Set<String> keys = new HashSet<>();
+        for (CorrelationItem i : c.items()) {
+            if (i == null) throw new IllegalArgumentException("A correlation is empty.");
+            String kind = i.kind() == null ? "" : i.kind().toUpperCase(Locale.ROOT);
+            if (!List.of("NOMINAL", "NUMERIC", "DATE").contains(kind)) throw new IllegalArgumentException("A correlation is NOMINAL, NUMERIC or DATE.");
+            List<String> groups = i.groupBy() == null ? List.of() : i.groupBy().stream().filter(x -> x != null && !x.isBlank()).distinct().toList();
+            String measure = trim(i.measure());
+            if ("NOMINAL".equals(kind)) {
+                if (groups.size() < 2) throw new IllegalArgumentException("A nominal correlation needs two columns or more.");
+                measure = null;
+            } else {
+                if (groups.isEmpty()) throw new IllegalArgumentException("A " + kind.toLowerCase(Locale.ROOT) + " correlation needs a column to group by.");
+                if (measure == null) throw new IllegalArgumentException("A " + kind.toLowerCase(Locale.ROOT) + " correlation needs its "
+                        + ("NUMERIC".equals(kind) ? "number" : "date") + " column.");
+                if (groups.contains(measure)) throw new IllegalArgumentException(measure + " can't be grouped by and measured.");
+            }
+            if (groups.size() > 5) throw new IllegalArgumentException("A correlation groups by at most 5 columns.");
+            CorrelationItem item = new CorrelationItem(kind, List.copyOf(groups), measure, i.hidden());
+            if (!keys.add(item.key())) throw new IllegalArgumentException(item.key() + " is there twice.");
+            out.add(item);
+        }
+        return new Correlation(List.copyOf(out));
     }
 
     public static Match match(Match m) {

@@ -227,7 +227,7 @@ export interface PatternBody {
   expressions: Record<string, string>;
   copiedFrom?: string;
 }
-export type DrillKind = "null" | "blank" | "default" | "duplicate" | "unique" | "value" | "nomatch" | "notFound" | "nullKey" | "conflict";
+export type DrillKind = "null" | "blank" | "default" | "duplicate" | "unique" | "value" | "nomatch" | "notFound" | "nullKey" | "conflict" | "group";
 export interface DrillRequest {
   column: string;
   kind: DrillKind;
@@ -236,6 +236,8 @@ export interface DrillRequest {
   isNull?: boolean;
   pattern?: string;
   allColumns?: boolean;
+  /** a correlation group: one value per group column (null for a null) */
+  parts?: (string | null)[];
 }
 export interface DrillRows {
   sql: string;
@@ -372,6 +374,16 @@ export interface GroupRows {
   pairs: { a: number; b: number; score: number; rule: string; confident: boolean; differs: string[] }[];
   note?: string;
 }
+export type CorrelationKind = "NOMINAL" | "NUMERIC" | "DATE";
+export interface CorrelationItem {
+  kind: CorrelationKind;
+  groupBy: string[];
+  /** the number (NUMERIC) or date (DATE) column */
+  measure?: string | null;
+  countsOnly?: boolean;
+}
+/** How results name a correlation: the group columns, then the measure, joined by ×. */
+export const correlationKey = (i: CorrelationItem) => [...i.groupBy, ...(i.measure ? [i.measure] : [])].join(" \u00d7 ");
 /** How results name a dependency. */
 export const pairKey = (p: Pair) => `${p.determinant} \u2192 ${p.dependent}`;
 export interface Definition {
@@ -381,6 +393,7 @@ export interface Definition {
   redundancy?: Redundancy | null;
   dependency?: Dependency | null;
   match?: Match | null;
+  correlation?: { items: CorrelationItem[] } | null;
 }
 export type ContainerKind = "schema" | "catalog" | "none";
 export interface AnalysisBody {
@@ -390,6 +403,7 @@ export interface AnalysisBody {
   redundancy?: Redundancy;
   dependency?: Dependency;
   match?: Match;
+  correlation?: { items: CorrelationItem[] };
   connectionId: number;
   containerKind: ContainerKind;
   container?: string | null;
@@ -483,6 +497,8 @@ export interface FrequencyValue {
   /** Counts only: the value is not kept */
   hidden: boolean;
   count: number;
+  /** more about the value: a correlation group's parts and statistics, a grid */
+  extra?: Record<string, unknown> | null;
 }
 export interface RunDetail {
   run: RunView;

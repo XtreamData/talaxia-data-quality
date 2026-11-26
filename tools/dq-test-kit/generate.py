@@ -268,12 +268,26 @@ def make_orders():
     return out
 
 
+def plant_correlations(orders, customers):
+    """0.6.0: each order gets its customer's country (none for an unknown customer); orders from the US spend far more
+    than the others (six times), and returned orders stop at the end of June 2025."""
+    r = random.Random(SEED + 4)
+    country = {c["customer_id"]: c["country"] for c in customers}
+    for o in orders:
+        o["country"] = country.get(o["customer_id"])
+        if o["country"] == "US":
+            o["amount"] = money(o["amount"] * 6)
+        if o["status"] == "returned" and o["order_date"] > dt.date(2025, 6, 30):
+            o["order_date"] = dt.date(2024, 1, 1) + dt.timedelta(days=r.randint(0, 546))
+
+
 ORDER_COLUMNS = [
     ("order_id", "INTEGER NOT NULL PRIMARY KEY", "INT NOT NULL PRIMARY KEY"),
     ("customer_id", "INTEGER", "INT"),
     ("order_date", "DATE NOT NULL", "DATE NOT NULL"),
     ("status", "VARCHAR(12) NOT NULL", "VARCHAR(12) NOT NULL"),
     ("amount", "NUMERIC(10,2) NOT NULL", "DECIMAL(10,2) NOT NULL"),
+    ("country", "VARCHAR(2)", "VARCHAR(2)"),
 ]
 
 
@@ -301,6 +315,59 @@ ANALYZE TABLE orders;
 
 
 DEPENDENCIES = [("postal_code", "city"), ("customer_id", "email")]
+
+
+CORRELATIONS = [("NUMERIC", ["country"], "amount"), ("DATE", ["status"], "order_date"), ("NOMINAL", ["status", "country"], None)]
+
+
+def plain(d):
+    """A worked-out figure as Data Quality writes it: at most 6 decimals (half up), no trailing zeros."""
+    v = d.quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP) if -d.as_tuple().exponent > 6 else d
+    v = v.normalize()
+    return "0" if v == 0 else format(v, "f")
+
+
+def expected_correlations(orders):
+    """The correlations of orders: amount by country, order date by status, status × country (with its grid)."""
+    out = {"frequencyValues": FREQUENCY_VALUES, "items": []}
+    for kind, groups, measure in CORRELATIONS:
+        key = " \u00d7 ".join(groups + ([measure] if measure else []))
+        by = {}
+        for o in orders:
+            by.setdefault(tuple(o[g] for g in groups), []).append(o)
+        def stats(rows):
+            e = {"rows": len(rows)}
+            if measure:
+                vals = [x[measure] for x in rows if x[measure] is not None]
+                e["measured"] = len(vals)
+                if kind == "NUMERIC":
+                    e["min"], e["max"] = shown(min(vals)) if vals else None, shown(max(vals)) if vals else None
+                    e["avg"] = plain(Decimal(sum(vals)) / Decimal(len(vals))) if vals else None
+                else:
+                    e["first"], e["last"] = shown(min(vals)) if vals else None, shown(max(vals)) if vals else None
+            return e
+        whole = stats(orders)
+        item = {"key": key, "kind": kind, "groupBy": groups, "measure": measure, "corr:rows": whole["rows"], "corr:groups": len(by)}
+        for k in ("measured", "min", "avg", "max", "first", "last"):
+            if k in whole:
+                item["corr:" + k] = whole[k]
+        ranked = sorted(by.items(), key=lambda kv: -len(kv[1]))[:FREQUENCY_VALUES]
+        label = lambda parts: None if all(p is None for p in parts) else " · ".join("(null)" if p is None else str(p) for p in parts)
+        item["top"] = [[label(parts), len(rows)] for parts, rows in ranked]
+        item["stats"] = {str(label(parts)): stats(rows) for parts, rows in ranked}
+        if kind == "NOMINAL" and len(groups) == 2:
+            def top(g):
+                c = {}
+                for o in orders:
+                    if o[g] is not None:
+                        c[o[g]] = c.get(o[g], 0) + 1
+                return [v for v, _ in sorted(c.items(), key=lambda kv: -kv[1])[:10]]
+            rows_, cols_ = top(groups[0]), top(groups[1])
+            cells = [[sum(1 for o in orders if o[groups[0]] == a and o[groups[1]] == b) for b in cols_] for a in rows_]
+            item["grid"] = {"rows": rows_, "cols": cols_, "cells": cells}
+        out["items"].append(item)
+    (HERE / "expected/correlations.json").write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    return out
 
 
 def strength(determinants, pairs):
@@ -716,11 +783,15 @@ if __name__ == "__main__":
     write_sql(rows)
     e = expected(rows)
     orders = make_orders()
+    plant_correlations(orders, rows)
     write_orders(orders)
+    corr = expected_correlations(orders)
     rel = expected_relations(rows, orders)
     contacts = write_contacts(make_contacts())
     for name, c in e["columns"].items():
         print(f"{name:15} nulls {c['nullCount']:5}  blanks {c.get('blankCount', '-'):>5}  distinct {c['distinctCount']:6}  duplicates {c['duplicateCount']:5}")
+    for i in corr["items"]:
+        print(f"correlation {i['key']}: {i['corr:groups']} groups", {k: v for k, v in i.items() if k.startswith("corr:") and k != "corr:groups"})
     print("orders in customers:", {k: v for k, v in rel["redundancy"].items() if k.startswith("red:")})
     print(f"contacts: {contacts['rows']} rows, {contacts['people']} people, {len(contacts['duplicates'])} people with duplicates")
     for k, d in rel["dependency"].items():

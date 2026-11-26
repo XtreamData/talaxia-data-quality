@@ -1046,7 +1046,7 @@ export function useTableColumns(project: number, a: AnalysisView | null) {
   const [cols, setCols] = useState<Column[] | null>(null);
   useEffect(() => {
     setCols(null);
-    if (!a || a.kind !== "match") return;
+    if (!a || (a.kind !== "match" && a.kind !== "correlation")) return;
     api.columns(project, a.connectionId, a.containerKind, a.container ?? "", a.table).then(setCols).catch(() => setCols(null));
   }, [project, a?.id, a?.kind]); // eslint-disable-line react-hooks/exhaustive-deps
   return useMemo(() => cols, [cols]);

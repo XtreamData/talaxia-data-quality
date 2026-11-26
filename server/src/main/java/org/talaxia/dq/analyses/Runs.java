@@ -38,8 +38,14 @@ public class Runs {
     public record Result(String column, String indicator, String value, boolean ok, String error, String sql, Long millis) {
     }
 
-    /** A value of a frequency table; value null with isNull false and hidden true: Counts only. */
-    public record Value(String value, boolean isNull, boolean hidden, long count) {
+    /**
+     * A value of a frequency table; value null with isNull false and hidden true: Counts only. extra: more about it, such
+     * as a correlation group's column values and statistics (null for frequency tables).
+     */
+    public record Value(String value, boolean isNull, boolean hidden, long count, Map<String, Object> extra) {
+        public Value(String value, boolean isNull, boolean hidden, long count) {
+            this(value, isNull, hidden, count, null);
+        }
     }
 
     /** A group of a match run: its rows' key values, its matched pairs. */
@@ -119,6 +125,16 @@ public class Runs {
         }
     }
 
+    private Map<String, Object> extra(String text) {
+        if (text == null) return null;
+        try {
+            return json.readValue(text, new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {
+            });
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            return null;
+        }
+    }
+
     private String write(Object o) {
         try {
             return json.writeValueAsString(o);
@@ -191,8 +207,9 @@ public class Runs {
         if (values != null) {
             int k = 0;
             for (Value v : values) {
-                db.sql("INSERT INTO run_values (run_id, column_name, indicator, position, value, is_null, hidden, count) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-                        .params(runId, r.column(), r.indicator(), k++, v.value(), v.isNull() ? 1 : 0, v.hidden() ? 1 : 0, v.count()).update();
+                db.sql("INSERT INTO run_values (run_id, column_name, indicator, position, value, is_null, hidden, count, extra) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+                        .params(runId, r.column(), r.indicator(), k++, v.value(), v.isNull() ? 1 : 0, v.hidden() ? 1 : 0, v.count(),
+                                v.extra() == null ? null : write(v.extra())).update();
             }
         }
     }
@@ -219,7 +236,7 @@ public class Runs {
         Map<String, Map<String, List<Value>>> out = new LinkedHashMap<>();
         db.sql("SELECT * FROM run_values WHERE run_id = ? ORDER BY column_name, indicator, position").param(runId).query((rs, n) -> {
             out.computeIfAbsent(rs.getString("column_name"), x -> new LinkedHashMap<>()).computeIfAbsent(rs.getString("indicator"), x -> new ArrayList<>())
-                    .add(new Value(rs.getString("value"), rs.getInt("is_null") == 1, rs.getInt("hidden") == 1, rs.getLong("count")));
+                    .add(new Value(rs.getString("value"), rs.getInt("is_null") == 1, rs.getInt("hidden") == 1, rs.getLong("count"), extra(rs.getString("extra"))));
             return null;
         }).list();
         return out;

@@ -336,3 +336,12 @@ table.list.pairs td, table.list.breakdown td { white-space: normal; word-break: 
 table.list.rules select { max-width: 136px; }
 table.list.rules input[type=number] { width: 56px !important; }
 table.list.rules td { padding-left: 6px; padding-right: 6px; }
+
+/* 0.6.0: correlation analysis */
+.range { position: relative; display: inline-block; width: 220px; height: 14px; background: var(--panel-2); border-radius: 3px; vertical-align: middle; }
+.range .span { position: absolute; top: 5px; height: 4px; background: #9fb6cb; border-radius: 2px; }
+.range .mark { position: absolute; top: 1px; width: 3px; height: 12px; margin-left: -1px; background: var(--accent); border-radius: 1px; }
+table.heat { border-collapse: separate; border-spacing: 2px; font-size: 12.5px; }
+table.heat th { font-weight: 600; color: var(--muted); padding: 4px 8px; text-align: center; white-space: nowrap; }
+table.heat tbody th { text-align: left; }
+table.heat td { min-width: 64px; padding: 6px 8px; text-align: center; border-radius: 3px; font-variant-numeric: tabular-nums; }

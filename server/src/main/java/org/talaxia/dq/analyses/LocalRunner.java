@@ -69,6 +69,10 @@ public class LocalRunner implements Runner {
                 MatchRun.run(job, listener, stop, first, sql, product);
                 return;
             }
+            if ("correlation".equals(kind)) {
+                new Correlations(job, listener, stop, first, sql).run(product);
+                return;
+            }
             if (!"column".equals(kind)) {
                 Relations relations = new Relations(jdbc, job, listener, stop, first, sql, product);
                 if ("redundancy".equals(kind)) relations.redundancy(open);

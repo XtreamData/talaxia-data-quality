@@ -357,6 +357,56 @@ def matching(api, pid, db, conn, contacts):
     return 4, problems
 
 
+def correlations(api, pid, db, conn, corr):
+    """orders: amount by country, order date by status, status × country with its grid; the rows behind a group."""
+    items = [{"kind": i["kind"], "groupBy": i["groupBy"], "measure": i["measure"]} for i in corr["items"]]
+    body = {"name": f"Orders correlations on {db}", "folder": "Test kit", "kind": "correlation", "connectionId": conn, "table": "orders",
+            "columns": [], "frequencyValues": corr["frequencyValues"], "correlation": {"items": items}, **where(db)}
+    detail = run_to_end(api, pid, upsert(api, pid, body))
+    r = detail["run"]
+    print(f"  {body['name']}: run {r['id']} {r['status']} in {r['millis'] / 1000:.1f} s, {r['queriesTotal']} queries")
+    figures = {(x["column"], x["indicator"]): x for x in detail["results"]}
+    checked, problems = 0, []
+    for item in corr["items"]:
+        key = item["key"]
+        for k, want in item.items():
+            if not k.startswith("corr:"):
+                continue
+            got = figures.get((key, k))
+            checked += 1
+            if got is None or not got["ok"]:
+                problems.append(f"{key} {k}: {'missing' if got is None else 'failed: ' + str(got['error'])}")
+            elif not same(want, got["value"]):
+                problems.append(f"{key} {k}: {got['value']} expected {want}")
+        top = detail["values"].get(key, {}).get("corr:top")
+        if top is None:
+            problems.append(f"{key}: no groups kept")
+            continue
+        problems += compare_frequency(f"{key} groups", item["top"], top)
+        for v in top:
+            want = item["stats"].get(str(None if v.get("isNull") else v.get("value")))
+            if want is None:
+                continue
+            extra = v.get("extra") or {}
+            for k in ("measured", "min", "avg", "max", "first", "last"):
+                if k in want and not same(want[k], extra.get(k)):
+                    problems.append(f"{key} group {v.get('value')} {k}: {extra.get(k)} expected {want[k]}")
+            checked += 1
+        if "grid" in item:
+            got = (detail["values"].get(key, {}).get("corr:grid") or [{}])[0].get("extra") or {}
+            g = item["grid"]
+            if got.get("rows") != g["rows"] or got.get("cols") != g["cols"] or got.get("cells") != g["cells"]:
+                problems.append(f"{key} grid: rows {got.get('rows')} cols {got.get('cols')} differ from the expected")
+            checked += 1
+        first = top[0]
+        parts = (first.get("extra") or {}).get("parts")
+        rows = api.call("POST", f"/api/projects/{pid}/runs/{r['id']}/rows", {"column": key, "kind": "group", "parts": parts})
+        if len(rows["rows"]) != min(first["count"], 100):
+            problems.append(f"rows behind {key} {first.get('value')}: {len(rows['rows'])} expected {min(first['count'], 100)}")
+        checked += 1
+    return checked, problems
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--url", default="http://localhost:8090")
@@ -383,6 +433,7 @@ def main():
     refs = pattern_refs(api, pid, expected)
     rel = json.loads((HERE / "expected/relations.json").read_text(encoding="utf-8"))
     contacts = json.loads((HERE / "expected/contacts.json").read_text(encoding="utf-8"))
+    corr = json.loads((HERE / "expected/correlations.json").read_text(encoding="utf-8"))
     connected = {}
     failed = False
     for db in [d.strip() for d in args.databases.split(",") if d.strip()]:
@@ -427,6 +478,10 @@ def main():
         # 0.5.0: match analysis
         n3, p3 = matching(api, pid, db, conn["id"], contacts)
         failed |= report(db + " matching", n3, p3)
+
+        # 0.6.0: correlation analysis
+        n4, p4 = correlations(api, pid, db, conn["id"], corr)
+        failed |= report(db + " correlations", n4, p4)
 
     if "postgres" in connected and "mysql" in connected:
         n, p = redundancy(api, pid, "Orders on postgres to customers on mysql", connected["postgres"], "postgres", connected["mysql"], "mysql", rel)
