@@ -198,6 +198,7 @@ public class RunService {
         for (Runs.Result r : results) {
             if (r.ok() && r.value() != null) f.put(r.column() + "\u0000" + r.indicator(), r.value());
         }
+        if ("correlation".equals(kind)) return out; // a correlation describes: no score
         if ("match".equals(kind)) {
             String read = f.get("\u0000match:rowsRead");
             String grouped = f.get("\u0000match:rowsInGroups");

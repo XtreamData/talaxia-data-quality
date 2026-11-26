@@ -32,7 +32,8 @@ public class Drill {
      * What to show. kind: null, blank, default, duplicate, unique, value (with indicator: the frequency table, value or
      * isNull), nomatch (with pattern: its reference). allColumns: every column of the table, else the analysis's.
      */
-    public record Request(String column, String kind, String indicator, String value, Boolean isNull, String pattern, Boolean allColumns) {
+    public record Request(String column, String kind, String indicator, String value, Boolean isNull, String pattern, Boolean allColumns,
+            List<String> parts) {
     }
 
     public record Rows(String sql, List<String> columns, List<List<String>> rows, boolean more, String note) {
@@ -55,6 +56,7 @@ public class Drill {
     public Rows rows(Analyses.Analysis a, Analyses.Definition d, Request r) {
         if (d.redundancy() != null) return redundancy(a, d, r);
         if (d.dependency() != null) return dependency(a, d, r);
+        if (d.correlation() != null) return correlation(a, d, r);
         Analyses.ColumnDef col = d.columns().stream().filter(c -> c.name().equals(r.column())).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("The analysis has no column " + r.column() + "."));
         Connections.Stored s = connections.find(a.projectId(), a.connectionId()).orElseThrow(() -> new IllegalStateException("The connection is gone."));
@@ -252,6 +254,32 @@ public class Drill {
             }
             String text = "SELECT *" + q.from(condition) + " ORDER BY " + q.determinant + ", " + q.dependent;
             return select(c, job, text, params, null);
+        } catch (SQLException e) {
+            throw new Jdbc.SourceError(Jdbc.sqlMessage(e));
+        }
+    }
+
+    /** A correlation: column is the correlation's key, kind group, parts the group's values (null for a null). */
+    private Rows correlation(Analyses.Analysis a, Analyses.Definition d, Request r) {
+        if (!"group".equals(r.kind())) throw new IllegalArgumentException("kind: group.");
+        Analyses.CorrelationItem item = d.correlation().items().stream().filter(x -> x.key().equals(r.column())).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("The analysis has no correlation " + r.column() + "."));
+        if (r.parts() == null || r.parts().size() != item.groupBy().size()) throw new IllegalArgumentException("parts: one value per group column.");
+        Jdbc.Target ta = target(a.projectId(), a.connectionId());
+        Runner.Job job = new Runner.Job(0, ta, flavour(a.projectId(), a.connectionId()), a.containerKind(), a.container(), a.table(), d, 1,
+                Math.max(1, settings.number("queryTimeoutMinutes")) * 60, Map.of());
+        try (Connection c = jdbc.open(ta)) {
+            DatabaseMetaData md = c.getMetaData();
+            LocalRunner.Sql sql = new LocalRunner.Sql(job, quote(md), LocalRunner.version(md));
+            List<String> and = new ArrayList<>();
+            for (int k = 0; k < item.groupBy().size(); k++) {
+                String v = r.parts().get(k);
+                // a literal, as for frequency table values: the database reads it as the column's type
+                and.add(sql.q(item.groupBy().get(k)) + (v == null ? " IS NULL" : " = '" + v.replace("'", "''") + "'"));
+            }
+            String w = sql.where(String.join(" AND ", and));
+            String text = "SELECT * FROM " + sql.table + " WHERE " + w + (item.measure() == null ? "" : " ORDER BY " + sql.q(item.measure()));
+            return select(c, job, text, List.of(), null);
         } catch (SQLException e) {
             throw new Jdbc.SourceError(Jdbc.sqlMessage(e));
         }

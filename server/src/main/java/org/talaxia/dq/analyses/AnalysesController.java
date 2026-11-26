@@ -192,7 +192,8 @@ public class AnalysesController {
         Analyses.Analysis from = analysis(projectId, id);
         Analyses.Body b = new Analyses.Body(analyses.freeName(projectId, from.name()), from.folder(), from.kind(), from.connectionId(),
                 from.containerKind(), from.container(), from.table(), from.definition().columns(), from.definition().rowFilter(),
-                from.definition().frequencyValues(), from.definition().redundancy(), from.definition().dependency(), from.definition().match());
+                from.definition().frequencyValues(), from.definition().redundancy(), from.definition().dependency(), from.definition().match(),
+                from.definition().correlation());
         Analyses.Analysis a = analyses.create(projectId, b, from.definition(), principal.getName());
         Map<String, Object> d = describe(a);
         d.put("copyOf", from.name());
@@ -282,10 +283,7 @@ public class AnalysesController {
         if (!"none".equals(kind) && container == null) throw new IllegalArgumentException("Choose a schema.");
         String table = Analyses.trim(b.table());
         if (table == null) throw new IllegalArgumentException("Choose a table.");
-        if (!Analyses.KINDS.contains(b.kindValue())) {
-            throw new IllegalArgumentException("correlation".equals(b.kindValue())
-                    ? "Correlation analyses come in a later release." : "kind: column, redundancy, dependency or match.");
-        }
+        if (!Analyses.KINDS.contains(b.kindValue())) throw new IllegalArgumentException("kind: column, redundancy, dependency, match or correlation.");
         if (b.redundancy() != null && b.redundancy().connectionId() != null) {
             connections.find(projectId, b.redundancy().connectionId())
                     .orElseThrow(() -> new IllegalArgumentException("The project has no such connection for table B."));
@@ -298,7 +296,7 @@ public class AnalysesController {
             }
         }
         return new Analyses.Body(name, folder, b.kindValue(), b.connectionId(), kind, "none".equals(kind) ? null : container, table, b.columns(),
-                b.rowFilter(), b.frequencyValues(), b.redundancy(), b.dependency(), b.match());
+                b.rowFilter(), b.frequencyValues(), b.redundancy(), b.dependency(), b.match(), b.correlation());
     }
 
     private View view(Analyses.Analysis a) {
@@ -329,6 +327,7 @@ public class AnalysesController {
         if (d.redundancy() != null) return d.redundancy().columnsA().size();
         if (d.dependency() != null) return d.dependency().pairs().size();
         if (d.match() != null) return d.match().columns().size();
+        if (d.correlation() != null) return d.correlation().items().size();
         return d.columns().size();
     }
 
