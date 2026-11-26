@@ -21,12 +21,12 @@ const ANALYSIS: AnalysisView = {
 };
 
 describe("new analysis", () => {
-  test("the kind comes first; correlation is not there yet", async () => {
+  test("the kind comes first: all five kinds", async () => {
     render(<NewAnalysisFlow project={1} folders={[]} onClose={() => undefined} onCreated={() => undefined} />);
     const kinds = screen.getByRole("radiogroup", { name: "Kind of analysis" });
     expect(within(kinds).getAllByRole("radio")).toHaveLength(5);
     expect(within(kinds).getByRole("radio", { name: /Match analysis/ })).toBeEnabled();
-    expect(within(kinds).getByRole("radio", { name: /Correlation/ })).toBeDisabled();
+    expect(within(kinds).getByRole("radio", { name: /Correlation/ })).toBeEnabled();
     await userEvent.click(within(kinds).getByRole("radio", { name: /Redundancy/ }));
     expect(within(kinds).getByRole("radio", { name: /Redundancy/ })).toHaveAttribute("aria-checked", "true");
     expect(screen.getByText("Columns of A paired with columns of B, in order")).toBeInTheDocument();

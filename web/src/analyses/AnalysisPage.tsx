@@ -26,6 +26,7 @@ import { ColumnPicker, FolderInput, toDef } from "./NewAnalysisDialog";
 import { label as indicatorLabel, Progress, ResultsView, RunBadge, STATUS_LABEL } from "./Results";
 import { DependencyResults, kindIcon, kindLabel, RedundancyResults, RELATION_LABELS, RelationSetupTab } from "./Relations";
 import { MATCH_LABELS, MatchingTab, MatchKeysTab, MatchResults, useTableColumns } from "./Match";
+import { CORRELATION_LABELS, CorrelationResults, CorrelationSetupTab } from "./Correlation";
 
 export function changed() {
   window.dispatchEvent(new Event("dq-analyses-changed"));
@@ -39,6 +40,7 @@ function body(a: AnalysisView, patch: Partial<AnalysisBody> = {}): AnalysisBody 
     redundancy: a.definition.redundancy ?? undefined,
     dependency: a.definition.dependency ?? undefined,
     match: a.definition.match ?? undefined,
+    correlation: a.definition.correlation ?? undefined,
     connectionId: a.connectionId,
     containerKind: a.containerKind,
     container: a.container,
@@ -63,6 +65,13 @@ const TABS: [AnalysisTab, string][] = [
 function tabs(kind: AnalysisView["kind"]): [AnalysisTab, string][] {
   if (kind === "redundancy") return TABS.filter(([t]) => t !== "indicators").map(([t, l]) => [t, t === "source" ? "Tables and keys" : l]);
   if (kind === "dependency") return TABS.filter(([t]) => t !== "indicators").map(([t, l]) => [t, t === "source" ? "Table and dependencies" : l]);
+  if (kind === "correlation")
+    return [
+      ["results", "Results"],
+      ["source", "Table and correlations"],
+      ["options", "Options"],
+      ["history", "History"],
+    ];
   if (kind === "match")
     return [
       ["results", "Results"],
@@ -158,7 +167,7 @@ export function AnalysisPage({
   }, [active, project.id, detail?.run.id, load]);
 
   const labels = useMemo(() => {
-    const m: Record<string, string> = { rowCount: "Row count", ...RELATION_LABELS, ...MATCH_LABELS };
+    const m: Record<string, string> = { rowCount: "Row count", ...RELATION_LABELS, ...MATCH_LABELS, ...CORRELATION_LABELS };
     catalog?.groups.forEach((g) => g.indicators.forEach((i) => (m[i.id] = i.label)));
     return m;
   }, [catalog]);
@@ -208,11 +217,14 @@ export function AnalysisPage({
       ? `${red.columnsA.length} key column${red.columnsA.length === 1 ? "" : "s"} · in ${red.container ? red.container + "." : ""}${red.table}`
       : kind === "dependency"
         ? `${a.definition.dependency?.pairs.length ?? 0} dependenc${a.definition.dependency?.pairs.length === 1 ? "y" : "ies"}`
-        : kind === "match" && a.definition.match
+        : kind === "correlation"
+          ? `${a.definition.correlation?.items.length ?? 0} correlation${a.definition.correlation?.items.length === 1 ? "" : "s"}`
+          : kind === "match" && a.definition.match
           ? `${a.definition.match.rules.length} rule${a.definition.match.rules.length === 1 ? "" : "s"} · blocking on ${a.definition.match.blocking.map((b) => b.column).join(" + ")}`
           : `${a.definition.columns.length} columns`;
   const match = kind === "match";
-  const tab2 = (relation || match) && tab === "indicators" ? "results" : !match && tab === "matching" ? "results" : tab;
+  const correlation = kind === "correlation";
+  const tab2 = (relation || match || correlation) && tab === "indicators" ? "results" : !match && tab === "matching" ? "results" : tab;
 
   return (
     <div className="page">
@@ -223,9 +235,9 @@ export function AnalysisPage({
             {a.folder && ` › ${a.folder.split("/").join(" › ")}`} ›
           </div>
           <h1 style={{ display: "flex", gap: 10, alignItems: "center" }}>
-            {(relation || match) && <span className="kind-icon" aria-hidden="true">{kindIcon(kind)}</span>}
+            {(relation || match || correlation) && <span className="kind-icon" aria-hidden="true">{kindIcon(kind)}</span>}
             {a.name}
-            {(relation || match) && <span className="pill">{kindLabel(kind)}</span>}
+            {(relation || match || correlation) && <span className="pill">{kindLabel(kind)}</span>}
           </h1>
           <div className="muted small" style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
             <span className="mono">{a.connectionName}</span> {a.connectionLabel && <span className="pill">{a.connectionLabel}</span>} ·
@@ -273,7 +285,9 @@ export function AnalysisPage({
       {tab2 === "results" && (
         <>
           {detail && active && <Progress run={detail.run} canStop={steward} onStop={stop} />}
-          {detail && match ? (
+          {detail && correlation ? (
+            <CorrelationResults detail={detail} a={a} onDrill={steward && !active ? (req, title, count) => setDrill({ req, title, count }) : undefined} />
+          ) : detail && match ? (
             <MatchResults detail={detail} a={a} project={project.id} steward={steward} active={!!active} />
           ) : detail && kind === "redundancy" ? (
             <RedundancyResults detail={detail} a={a} onDrill={steward && !active ? (req, title, count) => setDrill({ req, title, count }) : undefined} />
@@ -293,7 +307,9 @@ export function AnalysisPage({
                 <h2>Not run yet</h2>
                 <p>
                   {steward
-                    ? match
+                    ? correlation
+                      ? `Run sends one GROUP BY per correlation to ${a.connectionName}; the groups fill in as they come.`
+                      : match
                       ? `Run reads the table's key, blocking and compared columns (at most 200,000 rows) and matches them in Data Quality. Set and try the rules in Matching first.`
                       : relation
                       ? `Run sends its queries to ${a.connectionName}${red && red.connectionId !== a.connectionId ? " and table B's connection" : ""}; the figures fill in as they come.`
@@ -311,9 +327,10 @@ export function AnalysisPage({
         </>
       )}
       {tab2 === "matching" && match && <MatchingTab a={a} project={project.id} steward={steward} cols={tableCols} onSave={save} />}
+      {tab2 === "source" && correlation && <CorrelationSetupTab a={a} steward={steward} cols={tableCols} onSave={save} />}
       {tab2 === "source" && match && <MatchKeysTab a={a} steward={steward} cols={tableCols} onSave={save} />}
       {tab2 === "source" && relation && <RelationSetupTab a={a} project={project.id} steward={steward} onSave={save} />}
-      {tab2 === "source" && !relation && !match && <SourceTab a={a} project={project} steward={steward} catalog={catalog} onSave={save} />}
+      {tab2 === "source" && !relation && !match && !correlation && <SourceTab a={a} project={project} steward={steward} catalog={catalog} onSave={save} />}
       {tab2 === "indicators" && catalog && <IndicatorsTab a={a} catalog={catalog} steward={steward} onSave={save} library={library} />}
       {tab2 === "options" && <OptionsTab a={a} project={project} steward={steward} folders={folders} onSave={save} onChanged={setA} />}
       {tab2 === "history" && runs && <HistoryTab project={project} a={a} runs={runs} labels={labels} patterns={patterns} />}
@@ -592,12 +609,14 @@ function OptionsTab({ a, project, steward, folders, onSave, onChanged }: {
             </>
           ) : (
           <>
-          <label htmlFor="o-values">{a.kind === "dependency" ? "Conflicts kept" : "Values kept"}</label>
+          <label htmlFor="o-values">{a.kind === "dependency" ? "Conflicts kept" : a.kind === "correlation" ? "Groups kept" : "Values kept"}</label>
           <span className="row">
             <input id="o-values" type="number" min={5} max={1000} style={{ width: 100 }} value={values} disabled={!steward} onChange={(e) => setValues(e.target.value)} />
             <span className="note">
               {a.kind === "dependency"
                 ? "the largest conflicts kept per dependency, each with its dependent values."
+                : a.kind === "correlation"
+                ? "per correlation: the groups with the most rows. Counts only is set per correlation."
                 : "per frequency table (top values and least frequent). Counts only is set per column, in Indicators."}
             </span>
           </span>

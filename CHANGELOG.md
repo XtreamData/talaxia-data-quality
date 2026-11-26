@@ -3,6 +3,25 @@
 What changed in each version of Talaxia Data Quality. Versions follow semantic versioning: the middle number grows with
 new features, the last with fixes only. Each version is a Git tag (`v0.1.0`); `scripts/update.sh 0.1.0` installs it.
 
+## Unreleased
+
+Correlation analysis: how columns vary together. The last kind of stage 3.
+
+- **New analysis › Correlation**: the table, then its correlations, from tdq-studio-se's column set correlations:
+  - **Numeric**: per group of one or more columns, its rows and the minimum, average and maximum of a number.
+  - **Date**: per group, its rows and its first and last date.
+  - **Nominal**: the combinations of two or more columns and their rows; for two columns also a grid of the 10 most
+    frequent values of each, as a share of each row.
+- One GROUP BY per correlation, in the database. Each keeps the groups with the most rows (Options › *Groups kept*,
+  default 20); *Counts only* per correlation keeps their figures, not their values.
+- **Results**: the correlations on the left; on the right the groups, with the whole table's figures above them.
+  Numeric groups show a bar from minimum to maximum with the average marked; date groups a span from first to last;
+  nominal groups their share of the rows, and the grid. Each group opens its rows, fetched live (Data Stewards). No
+  score: a correlation describes, and finds the groups that sit oddly.
+- Test kit: `orders` gets `country` (its customer's), with US orders spending six times as much and returned orders
+  stopping in June 2025. `run.py` checks amount by country, order date by status and status × country with its grid on
+  each database. Load the sample databases again: `docker compose down -v && docker compose up -d`.
+
 ## 0.5.0 (2026-11-25)
 
 Match analysis: rows of one table that describe the same thing.

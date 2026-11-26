@@ -38,9 +38,11 @@ figures. With MySQL's default collation, `Active`, `ACTIVE` and `active` would c
 
 ## The second table: `orders` (0.4.0)
 
-30,000 orders (`order_id`, `customer_id`, `order_date`, `status`, `amount`) for redundancy analyses, without a foreign
-key: 150 orders name a customer that doesn't exist (10001 and up), 20 have no customer, and 400 customers have no
-order. `expected/relations.json` holds the figures of the redundancy analysis orders → customers (both ways) and of the
+30,000 orders (`order_id`, `customer_id`, `order_date`, `status`, `amount`, `country`) for redundancy and correlation
+analyses, without a foreign key: 150 orders name a customer that doesn't exist (10001 and up), 20 have no customer, and
+400 customers have no order. `country` is the customer's (none for an unknown customer); orders from the US spend six
+times as much as the others, and returned orders stop at the end of June 2025. `expected/correlations.json` holds the
+figures of amount by country, order date by status, and status × country with its grid. `expected/relations.json` holds the figures of the redundancy analysis orders → customers (both ways) and of the
 dependency analysis of `customers` (postal_code → city, customer_id → email), with its 20 largest conflicts.
 
 ## The third table: `contacts` (0.5.0)
@@ -101,6 +103,9 @@ Project DQ test kit (1) on http://localhost:8090
   Orders on postgres to customers on mysql: run 14 SUCCEEDED in 0.1 s, score 99.43 %
   Contacts duplicates on postgres: run 22 SUCCEEDED in 0.1 s, 350 groups, 707 rows in groups, 31 to review
   Contacts duplicates on postgres: recall 97.8% (358 of 366 pairs), rows in a wrong group 11 (0.37%)
+  postgres matching: all 4 figures match
+  Orders correlations on postgres: run 34 SUCCEEDED in 0.1 s, 13 queries
+  postgres correlations: all 56 figures match
   ...
   across connections: all 13 figures match
 ```

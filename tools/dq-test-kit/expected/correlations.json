@@ -1,0 +1,470 @@
+{
+ "frequencyValues": 20,
+ "items": [
+  {
+   "key": "country × amount",
+   "kind": "NUMERIC",
+   "groupBy": [
+    "country"
+   ],
+   "measure": "amount",
+   "corr:rows": 30000,
+   "corr:groups": 15,
+   "corr:measured": 30000,
+   "corr:min": "5.06",
+   "corr:avg": "462.808366",
+   "corr:max": "5389.56",
+   "top": [
+    [
+     "SE",
+     10143
+    ],
+    [
+     "NO",
+     5947
+    ],
+    [
+     "DK",
+     4612
+    ],
+    [
+     "FI",
+     3594
+    ],
+    [
+     "DE",
+     2388
+    ],
+    [
+     "GB",
+     1354
+    ],
+    [
+     null,
+     1119
+    ],
+    [
+     "US",
+     178
+    ],
+    [
+     "FR",
+     142
+    ],
+    [
+     "NL",
+     136
+    ],
+    [
+     "UK",
+     123
+    ],
+    [
+     "ES",
+     85
+    ],
+    [
+     "PL",
+     78
+    ],
+    [
+     "se",
+     65
+    ],
+    [
+     "XX",
+     36
+    ]
+   ],
+   "stats": {
+    "SE": {
+     "rows": 10143,
+     "measured": 10143,
+     "min": "5.06",
+     "max": "899.94",
+     "avg": "446.904962"
+    },
+    "NO": {
+     "rows": 5947,
+     "measured": 5947,
+     "min": "5.09",
+     "max": "899.73",
+     "avg": "445.880636"
+    },
+    "DK": {
+     "rows": 4612,
+     "measured": 4612,
+     "min": "5.13",
+     "max": "899.54",
+     "avg": "447.095152"
+    },
+    "FI": {
+     "rows": 3594,
+     "measured": 3594,
+     "min": "5.19",
+     "max": "899.65",
+     "avg": "457.818923"
+    },
+    "DE": {
+     "rows": 2388,
+     "measured": 2388,
+     "min": "6.46",
+     "max": "899.85",
+     "avg": "461.375402"
+    },
+    "GB": {
+     "rows": 1354,
+     "measured": 1354,
+     "min": "5.72",
+     "max": "899.66",
+     "avg": "451.264165"
+    },
+    "None": {
+     "rows": 1119,
+     "measured": 1119,
+     "min": "5.65",
+     "max": "899.12",
+     "avg": "454.72975"
+    },
+    "US": {
+     "rows": 178,
+     "measured": 178,
+     "min": "45.54",
+     "max": "5389.56",
+     "avg": "2640.756742"
+    },
+    "FR": {
+     "rows": 142,
+     "measured": 142,
+     "min": "7.43",
+     "max": "888.86",
+     "avg": "438.52993"
+    },
+    "NL": {
+     "rows": 136,
+     "measured": 136,
+     "min": "25.94",
+     "max": "890.70",
+     "avg": "442.810956"
+    },
+    "UK": {
+     "rows": 123,
+     "measured": 123,
+     "min": "10.46",
+     "max": "899.89",
+     "avg": "494.882276"
+    },
+    "ES": {
+     "rows": 85,
+     "measured": 85,
+     "min": "9.32",
+     "max": "883.82",
+     "avg": "406.215529"
+    },
+    "PL": {
+     "rows": 78,
+     "measured": 78,
+     "min": "27.67",
+     "max": "857.25",
+     "avg": "453.632436"
+    },
+    "se": {
+     "rows": 65,
+     "measured": 65,
+     "min": "27.73",
+     "max": "898.08",
+     "avg": "488.338"
+    },
+    "XX": {
+     "rows": 36,
+     "measured": 36,
+     "min": "37.77",
+     "max": "884.86",
+     "avg": "431.851111"
+    }
+   }
+  },
+  {
+   "key": "status × order_date",
+   "kind": "DATE",
+   "groupBy": [
+    "status"
+   ],
+   "measure": "order_date",
+   "corr:rows": 30000,
+   "corr:groups": 4,
+   "corr:measured": 30000,
+   "corr:first": "2024-01-01",
+   "corr:last": "2026-11-01",
+   "top": [
+    [
+     "shipped",
+     18090
+    ],
+    [
+     "paid",
+     6499
+    ],
+    [
+     "cancelled",
+     3305
+    ],
+    [
+     "returned",
+     2106
+    ]
+   ],
+   "stats": {
+    "shipped": {
+     "rows": 18090,
+     "measured": 18090,
+     "first": "2024-01-01",
+     "last": "2026-11-01"
+    },
+    "paid": {
+     "rows": 6499,
+     "measured": 6499,
+     "first": "2024-01-01",
+     "last": "2026-11-01"
+    },
+    "cancelled": {
+     "rows": 3305,
+     "measured": 3305,
+     "first": "2024-01-01",
+     "last": "2026-11-01"
+    },
+    "returned": {
+     "rows": 2106,
+     "measured": 2106,
+     "first": "2024-01-01",
+     "last": "2025-06-30"
+    }
+   }
+  },
+  {
+   "key": "status × country",
+   "kind": "NOMINAL",
+   "groupBy": [
+    "status",
+    "country"
+   ],
+   "measure": null,
+   "corr:rows": 30000,
+   "corr:groups": 60,
+   "top": [
+    [
+     "shipped · SE",
+     6072
+    ],
+    [
+     "shipped · NO",
+     3670
+    ],
+    [
+     "shipped · DK",
+     2763
+    ],
+    [
+     "paid · SE",
+     2226
+    ],
+    [
+     "shipped · FI",
+     2188
+    ],
+    [
+     "shipped · DE",
+     1404
+    ],
+    [
+     "paid · NO",
+     1231
+    ],
+    [
+     "cancelled · SE",
+     1089
+    ],
+    [
+     "paid · DK",
+     1020
+    ],
+    [
+     "shipped · GB",
+     809
+    ],
+    [
+     "paid · FI",
+     780
+    ],
+    [
+     "returned · SE",
+     756
+    ],
+    [
+     "shipped · (null)",
+     679
+    ],
+    [
+     "cancelled · NO",
+     644
+    ],
+    [
+     "paid · DE",
+     526
+    ],
+    [
+     "cancelled · DK",
+     514
+    ],
+    [
+     "returned · NO",
+     402
+    ],
+    [
+     "cancelled · FI",
+     401
+    ],
+    [
+     "returned · DK",
+     315
+    ],
+    [
+     "paid · GB",
+     298
+    ]
+   ],
+   "stats": {
+    "shipped · SE": {
+     "rows": 6072
+    },
+    "shipped · NO": {
+     "rows": 3670
+    },
+    "shipped · DK": {
+     "rows": 2763
+    },
+    "paid · SE": {
+     "rows": 2226
+    },
+    "shipped · FI": {
+     "rows": 2188
+    },
+    "shipped · DE": {
+     "rows": 1404
+    },
+    "paid · NO": {
+     "rows": 1231
+    },
+    "cancelled · SE": {
+     "rows": 1089
+    },
+    "paid · DK": {
+     "rows": 1020
+    },
+    "shipped · GB": {
+     "rows": 809
+    },
+    "paid · FI": {
+     "rows": 780
+    },
+    "returned · SE": {
+     "rows": 756
+    },
+    "shipped · (null)": {
+     "rows": 679
+    },
+    "cancelled · NO": {
+     "rows": 644
+    },
+    "paid · DE": {
+     "rows": 526
+    },
+    "cancelled · DK": {
+     "rows": 514
+    },
+    "returned · NO": {
+     "rows": 402
+    },
+    "cancelled · FI": {
+     "rows": 401
+    },
+    "returned · DK": {
+     "rows": 315
+    },
+    "paid · GB": {
+     "rows": 298
+    }
+   },
+   "grid": {
+    "rows": [
+     "shipped",
+     "paid",
+     "cancelled",
+     "returned"
+    ],
+    "cols": [
+     "SE",
+     "NO",
+     "DK",
+     "FI",
+     "DE",
+     "GB",
+     "US",
+     "FR",
+     "NL",
+     "UK"
+    ],
+    "cells": [
+     [
+      6072,
+      3670,
+      2763,
+      2188,
+      1404,
+      809,
+      101,
+      83,
+      92,
+      74
+     ],
+     [
+      2226,
+      1231,
+      1020,
+      780,
+      526,
+      298,
+      45,
+      35,
+      22,
+      28
+     ],
+     [
+      1089,
+      644,
+      514,
+      401,
+      278,
+      153,
+      21,
+      16,
+      14,
+      17
+     ],
+     [
+      756,
+      402,
+      315,
+      225,
+      180,
+      94,
+      11,
+      8,
+      8,
+      4
+     ]
+    ]
+   }
+  }
+ ]
+}
