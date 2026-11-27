@@ -19,16 +19,18 @@ import { Dialog } from "../Dialog";
 import { FolderInput, NewAnalysisDialog, SourcePicker, type Source } from "./NewAnalysisDialog";
 import { NewMatchDialog } from "./Match";
 import { NewCorrelationDialog } from "./Correlation";
+import { NewRulesDialog } from "./RulesAnalysis";
 import { scoreClass, type OnDrill } from "./Results";
 import { visible } from "./DrillDialog";
 
-/** The kinds of analysis: what each looks at and its release; match and correlation come later. */
+/** The kinds of analysis: what each looks at and its release. */
 export const KINDS: { kind: AnalysisKind; icon: string; label: string; line: string; release: string; ready: boolean }[] = [
   { kind: "column", icon: "▦", label: "Column analysis", line: "The columns of one table: nulls, blanks, duplicates, lengths, ranges, values, patterns, dates.", release: "since 0.2.0", ready: true },
   { kind: "redundancy", icon: "⇄", label: "Redundancy", line: "Values of table A that are missing from table B: orphans and overlap, also between two connections.", release: "0.4.0", ready: true },
   { kind: "dependency", icon: "→", label: "Functional dependency", line: "One column decides another: each postal code one city. Shows the values in conflict.", release: "0.4.0", ready: true },
   { kind: "match", icon: "≋", label: "Match analysis", line: "Rows that describe the same thing: duplicate customers with typos, other e-mails, swapped names.", release: "0.5.0", ready: true },
   { kind: "correlation", icon: "▤", label: "Correlation", line: "How columns vary together: spend by country, dates by status, combinations of values.", release: "0.6.0", ready: true },
+  { kind: "rules", icon: "§", label: "Business rules", line: "Rows that break a rule of yours: unknown statuses, future birth dates, orders of an inactive customer.", release: "0.7.0", ready: true },
 ];
 
 export const kindIcon = (k?: AnalysisKind) => KINDS.find((x) => x.kind === (k ?? "column"))?.icon ?? "▦";
@@ -69,11 +71,13 @@ export function NewAnalysisFlow(props: {
   if (chosen === "redundancy" || chosen === "dependency") return <NewRelationDialog {...props} kind={chosen} onBack={() => setChosen(null)} />;
   if (chosen === "match") return <NewMatchDialog {...props} onBack={() => setChosen(null)} />;
   if (chosen === "correlation") return <NewCorrelationDialog {...props} onBack={() => setChosen(null)} />;
+  if (chosen === "rules") return <NewRulesDialog {...props} onBack={() => setChosen(null)} />;
   const preview: Record<string, [string, string][]> = {
     column: [["Source", "Connection, schema and table"], ["Columns", "The columns to profile"], ["Indicators", "Defaults by type, change any box"]],
     redundancy: [["Tables", "Table A, and table B on any connection"], ["Keys", "Columns of A paired with columns of B, in order"], ["Directions", "A in B, B in A, or both"]],
     dependency: [["Table", "Connection, schema and table"], ["Dependencies", "Determinant → dependent, as many as needed"], ["Nulls", "Skipped, or counted as a value"]],
     correlation: [["Table", "Connection, schema and table"], ["Correlations", "Numeric, date or nominal: what to group by, what to measure"], ["Run", "No score: the groups that sit oddly stand out"]],
+    rules: [["Table", "Connection, schema and table"], ["Rules", "From the installation's library and the project's"], ["Run", "Score: the share of rows that meet all the rules"]],
     match: [["Table", "Connection, schema and table"], ["Keys and columns", "Key columns, columns to compare, date of change"], ["Matching", "Blocking key, rules, Try it: in the analysis's Matching tab"]],
   };
   return (
@@ -114,7 +118,6 @@ export function NewAnalysisFlow(props: {
             <span className="pill">{k.ready ? k.release : `coming in ${k.release}`}</span>
           </button>
         ))}
-        <div className="kind later small">Business rules and table analyses: stage 2.</div>
       </div>
       {preview[kind] && (
         <div className="kind-steps">

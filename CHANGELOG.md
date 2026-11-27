@@ -3,6 +3,31 @@
 What changed in each version of Talaxia Data Quality. Versions follow semantic versioning: the middle number grows with
 new features, the last with fixes only. Each version is a Git tag (`v0.1.0`); `scripts/update.sh 0.1.0` installs it.
 
+## Unreleased
+
+Business rules and table analysis: the first release of stage 2.
+
+- **Libraries › Business rules**: two libraries. The **installation's rules** are shared by every project and changed
+  by Administrators (also through `/api/admin/rules`); each **project's rules** by its Data Stewards. A project rule
+  can start as a copy of an installation rule. A rule has a name, a folder, a description, a **criticality** from 1 to
+  5, and a **condition**: one SQL condition in the database's own SQL, with the table's column names (no `;`, no
+  comments).
+- **Joins**: a rule can join a second table of the same connection on paired columns, and its condition can use its
+  columns as `b.…`: orders whose customer is active. One query, in the database. A project rule can also join a table
+  on **another connection**: there it checks only that a matching row exists, as redundancy does (both tables' keys
+  read, at most 200,000).
+- **Try it** counts the rows of a table that meet a rule, saved or not, with a row filter, and shows the first five
+  that fail it.
+- **New analysis › Business rules**: a table, a row filter (Options) and rules from both libraries. Per rule its rows,
+  the rows that meet it and the rows that **fail** it; a row fails when the condition is false or unknown (a null in
+  it). The **score** is the share of rows that meet all the rules; each rule has its own. The rows failing a rule, or
+  any rule, open as for any figure, fetched live (Data Stewards). A rule used by an analysis can't be deleted.
+- Database: the analyses table is rebuilt once (migration V8) so new kinds need no further migration; the server does
+  it on its first start, keeping every analysis and run.
+- Test kit: `expected/rules.json` holds five rules on `customers` and `orders` (one an installation rule, two joining
+  `customers`). `run.py` makes them in the libraries, runs *Customer rules* and *Order rules* on each database and a
+  rule across connections, and checks every figure and the failing rows.
+
 ## 0.6.0 (2026-11-26)
 
 Correlation analysis: how columns vary together. The last kind of stage 3.

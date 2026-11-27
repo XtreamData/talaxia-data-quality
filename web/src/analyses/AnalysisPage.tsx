@@ -27,6 +27,7 @@ import { label as indicatorLabel, Progress, ResultsView, RunBadge, STATUS_LABEL 
 import { DependencyResults, kindIcon, kindLabel, RedundancyResults, RELATION_LABELS, RelationSetupTab } from "./Relations";
 import { MATCH_LABELS, MatchingTab, MatchKeysTab, MatchResults, useTableColumns } from "./Match";
 import { CORRELATION_LABELS, CorrelationResults, CorrelationSetupTab } from "./Correlation";
+import { RULES_LABELS, RulesResults, RulesSetupTab, useRuleLibrary } from "./RulesAnalysis";
 
 export function changed() {
   window.dispatchEvent(new Event("dq-analyses-changed"));
@@ -41,6 +42,7 @@ function body(a: AnalysisView, patch: Partial<AnalysisBody> = {}): AnalysisBody 
     dependency: a.definition.dependency ?? undefined,
     match: a.definition.match ?? undefined,
     correlation: a.definition.correlation ?? undefined,
+    rules: a.definition.rules ?? undefined,
     connectionId: a.connectionId,
     containerKind: a.containerKind,
     container: a.container,
@@ -69,6 +71,13 @@ function tabs(kind: AnalysisView["kind"]): [AnalysisTab, string][] {
     return [
       ["results", "Results"],
       ["source", "Table and correlations"],
+      ["options", "Options"],
+      ["history", "History"],
+    ];
+  if (kind === "rules")
+    return [
+      ["results", "Results"],
+      ["source", "Table and rules"],
       ["options", "Options"],
       ["history", "History"],
     ];
@@ -167,7 +176,7 @@ export function AnalysisPage({
   }, [active, project.id, detail?.run.id, load]);
 
   const labels = useMemo(() => {
-    const m: Record<string, string> = { rowCount: "Row count", ...RELATION_LABELS, ...MATCH_LABELS, ...CORRELATION_LABELS };
+    const m: Record<string, string> = { rowCount: "Row count", ...RELATION_LABELS, ...MATCH_LABELS, ...CORRELATION_LABELS, ...RULES_LABELS };
     catalog?.groups.forEach((g) => g.indicators.forEach((i) => (m[i.id] = i.label)));
     return m;
   }, [catalog]);
@@ -217,6 +226,8 @@ export function AnalysisPage({
       ? `${red.columnsA.length} key column${red.columnsA.length === 1 ? "" : "s"} · in ${red.container ? red.container + "." : ""}${red.table}`
       : kind === "dependency"
         ? `${a.definition.dependency?.pairs.length ?? 0} dependenc${a.definition.dependency?.pairs.length === 1 ? "y" : "ies"}`
+        : kind === "rules"
+          ? `${a.definition.rules?.refs.length ?? 0} rule${a.definition.rules?.refs.length === 1 ? "" : "s"}`
         : kind === "correlation"
           ? `${a.definition.correlation?.items.length ?? 0} correlation${a.definition.correlation?.items.length === 1 ? "" : "s"}`
           : kind === "match" && a.definition.match
@@ -224,7 +235,8 @@ export function AnalysisPage({
           : `${a.definition.columns.length} columns`;
   const match = kind === "match";
   const correlation = kind === "correlation";
-  const tab2 = (relation || match || correlation) && tab === "indicators" ? "results" : !match && tab === "matching" ? "results" : tab;
+  const rulesKind = kind === "rules";
+  const tab2 = (relation || match || correlation || rulesKind) && tab === "indicators" ? "results" : !match && tab === "matching" ? "results" : tab;
 
   return (
     <div className="page">
@@ -235,9 +247,9 @@ export function AnalysisPage({
             {a.folder && ` › ${a.folder.split("/").join(" › ")}`} ›
           </div>
           <h1 style={{ display: "flex", gap: 10, alignItems: "center" }}>
-            {(relation || match || correlation) && <span className="kind-icon" aria-hidden="true">{kindIcon(kind)}</span>}
+            {(relation || match || correlation || rulesKind) && <span className="kind-icon" aria-hidden="true">{kindIcon(kind)}</span>}
             {a.name}
-            {(relation || match || correlation) && <span className="pill">{kindLabel(kind)}</span>}
+            {(relation || match || correlation || rulesKind) && <span className="pill">{kindLabel(kind)}</span>}
           </h1>
           <div className="muted small" style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
             <span className="mono">{a.connectionName}</span> {a.connectionLabel && <span className="pill">{a.connectionLabel}</span>} ·
@@ -285,7 +297,9 @@ export function AnalysisPage({
       {tab2 === "results" && (
         <>
           {detail && active && <Progress run={detail.run} canStop={steward} onStop={stop} />}
-          {detail && correlation ? (
+          {detail && rulesKind ? (
+            <RulesResults detail={detail} project={project.id} onDrill={steward && !active ? (req, title, count) => setDrill({ req, title, count }) : undefined} />
+          ) : detail && correlation ? (
             <CorrelationResults detail={detail} a={a} onDrill={steward && !active ? (req, title, count) => setDrill({ req, title, count }) : undefined} />
           ) : detail && match ? (
             <MatchResults detail={detail} a={a} project={project.id} steward={steward} active={!!active} />
@@ -307,7 +321,9 @@ export function AnalysisPage({
                 <h2>Not run yet</h2>
                 <p>
                   {steward
-                    ? correlation
+                    ? rulesKind
+                      ? `Run sends one query per rule to ${a.connectionName}, and one for the rows that meet them all.`
+                      : correlation
                       ? `Run sends one GROUP BY per correlation to ${a.connectionName}; the groups fill in as they come.`
                       : match
                       ? `Run reads the table's key, blocking and compared columns (at most 200,000 rows) and matches them in Data Quality. Set and try the rules in Matching first.`
@@ -327,10 +343,11 @@ export function AnalysisPage({
         </>
       )}
       {tab2 === "matching" && match && <MatchingTab a={a} project={project.id} steward={steward} cols={tableCols} onSave={save} />}
+      {tab2 === "source" && rulesKind && <RulesSetupTab a={a} project={project.id} steward={steward} onSave={save} />}
       {tab2 === "source" && correlation && <CorrelationSetupTab a={a} steward={steward} cols={tableCols} onSave={save} />}
       {tab2 === "source" && match && <MatchKeysTab a={a} steward={steward} cols={tableCols} onSave={save} />}
       {tab2 === "source" && relation && <RelationSetupTab a={a} project={project.id} steward={steward} onSave={save} />}
-      {tab2 === "source" && !relation && !match && !correlation && <SourceTab a={a} project={project} steward={steward} catalog={catalog} onSave={save} />}
+      {tab2 === "source" && !relation && !match && !correlation && !rulesKind && <SourceTab a={a} project={project} steward={steward} catalog={catalog} onSave={save} />}
       {tab2 === "indicators" && catalog && <IndicatorsTab a={a} catalog={catalog} steward={steward} onSave={save} library={library} />}
       {tab2 === "options" && <OptionsTab a={a} project={project} steward={steward} folders={folders} onSave={save} onChanged={setA} />}
       {tab2 === "history" && runs && <HistoryTab project={project} a={a} runs={runs} labels={labels} patterns={patterns} />}
@@ -607,7 +624,7 @@ function OptionsTab({ a, project, steward, folders, onSave, onChanged }: {
                 <span className="note">for tables over the row limit of a match run (200,000); empty: every row.</span>
               </span>
             </>
-          ) : (
+          ) : a.kind === "rules" ? null : (
           <>
           <label htmlFor="o-values">{a.kind === "dependency" ? "Conflicts kept" : a.kind === "correlation" ? "Groups kept" : "Values kept"}</label>
           <span className="row">
@@ -718,6 +735,9 @@ function HistoryTab({ project, a, runs, labels, patterns }: {
   const [unchanged, setUnchanged] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
+  const ruleLib = useRuleLibrary(project.id);
+  const colName = (c: string) =>
+    a.kind === "rules" && c ? ([...(ruleLib?.installation ?? []), ...(ruleLib?.project ?? [])].find((r) => r.ref === c)?.name ?? c) : c || "(table)";
 
   useEffect(() => {
     setPair(null);
@@ -820,7 +840,7 @@ function HistoryTab({ project, a, runs, labels, patterns }: {
                     const cls = !differ(c) || !d || !Number.isFinite(delta) ? "" : delta * d > 0 ? "better" : "worse";
                     return (
                       <tr key={`${c.column}.${c.indicator}`}>
-                        <td className="mono">{c.column || "(table)"}</td>
+                        <td className="mono">{colName(c.column)}</td>
                         <td>{c.label}</td>
                         <td className="num">{c.indicator === "score" ? pct(c.before ? Number(c.before) : undefined) : num(c.before)}</td>
                         <td className={`num ${cls}`}>{c.indicator === "score" ? pct(c.after ? Number(c.after) : undefined) : num(c.after)}</td>
