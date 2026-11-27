@@ -1,0 +1,94 @@
+{
+ "rules": [
+  {
+   "name": "Known status",
+   "library": "installation",
+   "condition": "status IN ('active', 'inactive', 'blocked')",
+   "join": null,
+   "table": "customers"
+  },
+  {
+   "name": "Born before 2027",
+   "library": "project",
+   "condition": "birth_date < '2027-01-01'",
+   "join": null,
+   "table": "customers"
+  },
+  {
+   "name": "E-mail has an @",
+   "library": "project",
+   "condition": "email LIKE '%@%'",
+   "join": null,
+   "table": "customers"
+  },
+  {
+   "name": "Customer exists",
+   "library": "project",
+   "condition": null,
+   "join": {
+    "table": "customers",
+    "columnsA": [
+     "customer_id"
+    ],
+    "columnsB": [
+     "customer_id"
+    ]
+   },
+   "table": "orders"
+  },
+  {
+   "name": "Customer is active",
+   "library": "project",
+   "condition": "b.status = 'active'",
+   "join": {
+    "table": "customers",
+    "columnsA": [
+     "customer_id"
+    ],
+    "columnsB": [
+     "customer_id"
+    ]
+   },
+   "table": "orders"
+  }
+ ],
+ "analyses": {
+  "customers": {
+   "rowCount": 10000,
+   "rules": {
+    "Known status": {
+     "rule:rows": 10000,
+     "rule:met": 9912,
+     "rule:failed": 88
+    },
+    "Born before 2027": {
+     "rule:rows": 10000,
+     "rule:met": 9436,
+     "rule:failed": 564
+    },
+    "E-mail has an @": {
+     "rule:rows": 10000,
+     "rule:met": 9705,
+     "rule:failed": 295
+    }
+   },
+   "rules:allMet": 9069
+  },
+  "orders": {
+   "rowCount": 30000,
+   "rules": {
+    "Customer exists": {
+     "rule:rows": 30000,
+     "rule:met": 29830,
+     "rule:failed": 170
+    },
+    "Customer is active": {
+     "rule:rows": 30000,
+     "rule:met": 26548,
+     "rule:failed": 3452
+    }
+   },
+   "rules:allMet": 26548
+  }
+ }
+}
