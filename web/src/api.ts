@@ -227,7 +227,7 @@ export interface PatternBody {
   expressions: Record<string, string>;
   copiedFrom?: string;
 }
-export type DrillKind = "null" | "blank" | "default" | "duplicate" | "unique" | "value" | "nomatch" | "notFound" | "nullKey" | "conflict" | "group";
+export type DrillKind = "null" | "blank" | "default" | "duplicate" | "unique" | "value" | "nomatch" | "notFound" | "nullKey" | "conflict" | "group" | "failed";
 export interface DrillRequest {
   column: string;
   kind: DrillKind;
@@ -259,7 +259,58 @@ export interface ColumnDef {
   /** pattern references (sys:… or p:…), checked on the column */
   patterns?: string[];
 }
-export type AnalysisKind = "column" | "redundancy" | "dependency" | "match" | "correlation";
+export type AnalysisKind = "column" | "redundancy" | "dependency" | "match" | "correlation" | "rules";
+/** A business rule's join: a second table, same connection or (connectionId set) another, paired on key columns. */
+export interface RuleJoin {
+  connectionId?: number | null;
+  containerKind: ContainerKind;
+  container?: string | null;
+  table: string;
+  columnsA: string[];
+  columnsB: string[];
+}
+export interface RuleUse {
+  analysisId: number;
+  analysisName: string;
+  projectId: number;
+}
+export interface RuleView {
+  /** i:<id> (installation) or p:<id> (project) */
+  ref: string;
+  id: number;
+  installation: boolean;
+  name: string;
+  folder: string;
+  description?: string | null;
+  criticality: number;
+  condition?: string | null;
+  join?: RuleJoin | null;
+  copiedFrom?: string | null;
+  updatedAt?: string;
+  updatedBy?: string;
+  usedBy: RuleUse[];
+}
+export interface RuleLibrary {
+  installation: RuleView[];
+  project: RuleView[];
+}
+export interface RuleBody {
+  name: string;
+  folder: string;
+  description?: string | null;
+  criticality: number;
+  condition?: string | null;
+  join?: RuleJoin | null;
+  copiedFrom?: string | null;
+}
+export interface RuleTried {
+  rows: number;
+  met: number;
+  failed: number;
+  sql: string;
+  columns: string[];
+  failing: (string | null)[][];
+}
 export type Directions = "AB" | "BA" | "BOTH";
 /** Table A is the analysis's table; table B may be on another connection; key columns paired in order. */
 export interface Redundancy {
@@ -394,6 +445,7 @@ export interface Definition {
   dependency?: Dependency | null;
   match?: Match | null;
   correlation?: { items: CorrelationItem[] } | null;
+  rules?: { refs: string[] } | null;
 }
 export type ContainerKind = "schema" | "catalog" | "none";
 export interface AnalysisBody {
@@ -404,6 +456,7 @@ export interface AnalysisBody {
   dependency?: Dependency;
   match?: Match;
   correlation?: { items: CorrelationItem[] };
+  rules?: { refs: string[] };
   connectionId: number;
   containerKind: ContainerKind;
   container?: string | null;
@@ -661,6 +714,16 @@ export const api = {
     ),
   groupRows: (p: number, runId: number, no: number) => request<GroupRows>("POST", `/api/projects/${p}/runs/${runId}/groups/${no}/rows`),
   rows: (p: number, runId: number, b: DrillRequest) => request<DrillRows>("POST", `/api/projects/${p}/runs/${runId}/rows`, b),
+  rules: (p: number) => request<RuleLibrary>("GET", `/api/projects/${p}/rules`),
+  createRule: (p: number, b: RuleBody) => request<RuleView>("POST", `/api/projects/${p}/rules`, b),
+  updateRule: (p: number, id: number, b: RuleBody) => request<RuleView>("PUT", `/api/projects/${p}/rules/${id}`, b),
+  deleteRule: (p: number, id: number) => request<void>("DELETE", `/api/projects/${p}/rules/${id}`),
+  copyRule: (p: number, ref: string) => request<RuleView>("POST", `/api/projects/${p}/rules/copy`, { ref }),
+  tryRule: (p: number, t: { rule: RuleBody; connectionId: number; containerKind: ContainerKind; container?: string | null; table: string; rowFilter?: string | null }) =>
+    request<RuleTried>("POST", `/api/projects/${p}/rules/try`, t),
+  createInstallationRule: (b: RuleBody) => request<RuleView>("POST", "/api/admin/rules", b),
+  updateInstallationRule: (id: number, b: RuleBody) => request<RuleView>("PUT", `/api/admin/rules/${id}`, b),
+  deleteInstallationRule: (id: number) => request<void>("DELETE", `/api/admin/rules/${id}`),
   patterns: (p: number) => request<PatternLibrary>("GET", `/api/projects/${p}/patterns`),
   createPattern: (p: number, b: PatternBody) => request<PatternView>("POST", `/api/projects/${p}/patterns`, b),
   updatePattern: (p: number, id: number, b: PatternBody) => request<PatternView>("PUT", `/api/projects/${p}/patterns/${id}`, b),

@@ -346,7 +346,7 @@ public class MatchController {
         String kind = b.containerKind() == null ? "none" : b.containerKind();
         // checked as a saved analysis would be (row filter, rules)
         Analyses.Definition d = Analyses.definition(new Analyses.Body("x", "", "match", b.connectionId(), kind, b.container(), b.table(), List.of(),
-                b.rowFilter(), null, null, null, b.match(), null), 20);
+                b.rowFilter(), null, null, null, b.match(), null, null), 20);
         return source(projectId, b.connectionId(), kind, "none".equals(kind) ? null : b.container(), b.table(), d);
     }
 

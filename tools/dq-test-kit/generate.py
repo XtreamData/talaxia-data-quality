@@ -370,6 +370,41 @@ def expected_correlations(orders):
     return out
 
 
+RULES = [
+    # name, library, condition, join (table, columns of A, columns of B) or None, table it checks
+    ("Known status", "installation", "status IN ('active', 'inactive', 'blocked')", None, "customers"),
+    ("Born before 2027", "project", "birth_date < '2027-01-01'", None, "customers"),
+    ("E-mail has an @", "project", "email LIKE '%@%'", None, "customers"),
+    ("Customer exists", "project", None, ("customers", ["customer_id"], ["customer_id"]), "orders"),
+    ("Customer is active", "project", "b.status = 'active'", ("customers", ["customer_id"], ["customer_id"]), "orders"),
+]
+
+
+def expected_rules(rows, orders):
+    """The figures of the table analyses: customers against three rules, orders against two join rules (one database, and
+    across the two). A row fails when the condition is false or unknown (a null)."""
+    by_id = {r["customer_id"]: r for r in rows}
+    checks = {
+        "Known status": lambda r: r["status"] in ("active", "inactive", "blocked"),
+        "Born before 2027": lambda r: r["birth_date"] is not None and r["birth_date"] < dt.date(2027, 1, 1),
+        "E-mail has an @": lambda r: r["email"] is not None and "@" in r["email"],
+        "Customer exists": lambda o: o["customer_id"] in by_id,
+        "Customer is active": lambda o: o["customer_id"] in by_id and by_id[o["customer_id"]]["status"] == "active",
+    }
+    out = {"rules": [{"name": n, "library": lib, "condition": c, "join": None if j is None else {"table": j[0], "columnsA": j[1], "columnsB": j[2]},
+                      "table": t} for n, lib, c, j, t in RULES], "analyses": {}}
+    for table, data in (("customers", rows), ("orders", orders)):
+        names = [n for n, _, _, _, t in RULES if t == table]
+        e = {"rowCount": len(data), "rules": {}}
+        for n in names:
+            met = sum(1 for x in data if checks[n](x))
+            e["rules"][n] = {"rule:rows": len(data), "rule:met": met, "rule:failed": len(data) - met}
+        e["rules:allMet"] = sum(1 for x in data if all(checks[n](x) for n in names))
+        out["analyses"][table] = e
+    (HERE / "expected/rules.json").write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    return out
+
+
 def strength(determinants, pairs):
     if pairs == 0:
         return "100"
@@ -788,10 +823,13 @@ if __name__ == "__main__":
     corr = expected_correlations(orders)
     rel = expected_relations(rows, orders)
     contacts = write_contacts(make_contacts())
+    ru = expected_rules(rows, orders)
     for name, c in e["columns"].items():
         print(f"{name:15} nulls {c['nullCount']:5}  blanks {c.get('blankCount', '-'):>5}  distinct {c['distinctCount']:6}  duplicates {c['duplicateCount']:5}")
     for i in corr["items"]:
         print(f"correlation {i['key']}: {i['corr:groups']} groups", {k: v for k, v in i.items() if k.startswith("corr:") and k != "corr:groups"})
+    for t, e in ru["analyses"].items():
+        print(f"rules on {t}: all met {e['rules:allMet']} of {e['rowCount']}", {n: v["rule:failed"] for n, v in e["rules"].items()})
     print("orders in customers:", {k: v for k, v in rel["redundancy"].items() if k.startswith("red:")})
     print(f"contacts: {contacts['rows']} rows, {contacts['people']} people, {len(contacts['duplicates'])} people with duplicates")
     for k, d in rel["dependency"].items():

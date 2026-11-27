@@ -69,6 +69,10 @@ public class LocalRunner implements Runner {
                 MatchRun.run(job, listener, stop, first, sql, product);
                 return;
             }
+            if ("rules".equals(kind)) {
+                new RulesRun(job, first, sql, jdbc, stop).run(listener, product);
+                return;
+            }
             if ("correlation".equals(kind)) {
                 new Correlations(job, listener, stop, first, sql).run(product);
                 return;

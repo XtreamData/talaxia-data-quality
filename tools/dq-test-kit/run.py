@@ -407,6 +407,54 @@ def correlations(api, pid, db, conn, corr):
     return checked, problems
 
 
+def rule_refs(api, pid, rules, extra=()):
+    """The kit's rules in the libraries (made once, kept up to date): name → ref."""
+    lib = api.call("GET", f"/api/projects/{pid}/rules")
+    refs = {}
+    for r in list(rules) + list(extra):
+        body = {"name": r["name"], "folder": "Test kit", "criticality": 4, "condition": r["condition"], "join": r["join"],
+                "description": "Made by tools/dq-test-kit/run.py"}
+        if r.get("library") == "installation":
+            found = [x for x in lib["installation"] if x["name"] == r["name"]]
+            made = api.call("PUT", f"/api/admin/rules/{found[0]['id']}", body) if found else api.call("POST", "/api/admin/rules", body)
+        else:
+            found = [x for x in lib["project"] if x["name"] == r["name"]]
+            made = api.call("PUT", f"/api/projects/{pid}/rules/{found[0]['id']}", body) if found else api.call("POST", f"/api/projects/{pid}/rules", body)
+        refs[r["name"]] = made["ref"]
+    return refs
+
+
+def table_rules(api, pid, name, conn, db, table, names, refs, want):
+    """A table analysis: each rule's counts, the rows that meet all, and the rows that fail the first rule."""
+    body = {"name": name, "folder": "Test kit", "kind": "rules", "connectionId": conn, "table": table, "columns": [],
+            "rules": {"refs": [refs[n] for n in names]}, **where(db)}
+    detail = run_to_end(api, pid, upsert(api, pid, body))
+    r = detail["run"]
+    print(f"  {name}: run {r['id']} {r['status']} in {r['millis'] / 1000:.1f} s, score {r.get('score') or 0:.2f} %")
+    figures = {(x["column"], x["indicator"]): x for x in detail["results"]}
+    checked, problems = 0, []
+    def check(column, key, value):
+        nonlocal checked
+        got = figures.get((column, key))
+        checked += 1
+        if got is None or not got["ok"]:
+            problems.append(f"{column or '(table)'} {key}: {'missing' if got is None else 'failed: ' + str(got['error'])}")
+        elif not same(value, got["value"]):
+            problems.append(f"{column or '(table)'} {key}: {got['value']} expected {value}")
+    check("", "rowCount", want["rowCount"])
+    check("", "rules:allMet", want["rules:allMet"])
+    for n in names:
+        for k, v in want["rules"][n].items():
+            check(refs[n], k, v)
+    first = names[0]
+    failed = want["rules"][first]["rule:failed"]
+    rows = api.call("POST", f"/api/projects/{pid}/runs/{r['id']}/rows", {"column": refs[first], "kind": "failed"})
+    checked += 1
+    if len(rows["rows"]) != min(failed, 100) or rows["more"] != (failed > 100):
+        problems.append(f"rows failing {first}: {len(rows['rows'])}, more {rows['more']}; expected {min(failed, 100)}")
+    return checked, problems
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--url", default="http://localhost:8090")
@@ -434,6 +482,10 @@ def main():
     rel = json.loads((HERE / "expected/relations.json").read_text(encoding="utf-8"))
     contacts = json.loads((HERE / "expected/contacts.json").read_text(encoding="utf-8"))
     corr = json.loads((HERE / "expected/correlations.json").read_text(encoding="utf-8"))
+    ru = json.loads((HERE / "expected/rules.json").read_text(encoding="utf-8"))
+    rrefs = rule_refs(api, pid, ru["rules"])
+    customer_rules = [x["name"] for x in ru["rules"] if x["table"] == "customers"]
+    order_rules = [x["name"] for x in ru["rules"] if x["table"] == "orders"]
     connected = {}
     failed = False
     for db in [d.strip() for d in args.databases.split(",") if d.strip()]:
@@ -483,9 +535,23 @@ def main():
         n4, p4 = correlations(api, pid, db, conn["id"], corr)
         failed |= report(db + " correlations", n4, p4)
 
+        # 0.7.0: business rules
+        n5, p5 = table_rules(api, pid, f"Customer rules on {db}", conn["id"], db, "customers", customer_rules, rrefs, ru["analyses"]["customers"])
+        n6, p6 = table_rules(api, pid, f"Order rules on {db}", conn["id"], db, "orders", order_rules, rrefs, ru["analyses"]["orders"])
+        failed |= report(db + " business rules", n5 + n6, p5 + p6)
+
     if "postgres" in connected and "mysql" in connected:
         n, p = redundancy(api, pid, "Orders on postgres to customers on mysql", connected["postgres"], "postgres", connected["mysql"], "mysql", rel)
         failed |= report("across connections", n, p)
+        # a rule whose joined table is on the other database: only "a matching row exists"
+        across = {"name": "Customer exists in MySQL", "condition": None,
+                  "join": {"connectionId": connected["mysql"], "containerKind": "catalog", "container": "samples", "table": "customers",
+                           "columnsA": ["customer_id"], "columnsB": ["customer_id"]}}
+        rrefs.update(rule_refs(api, pid, [], [across]))
+        exists = ru["analyses"]["orders"]["rules"]["Customer exists"]
+        want = {"rowCount": ru["analyses"]["orders"]["rowCount"], "rules:allMet": exists["rule:met"], "rules": {"Customer exists in MySQL": exists}}
+        n, p = table_rules(api, pid, "Order rules across connections", connected["postgres"], "postgres", "orders", ["Customer exists in MySQL"], rrefs, want)
+        failed |= report("rules across connections", n, p)
     sys.exit(1 if failed else 0)
 
 

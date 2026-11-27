@@ -21,10 +21,11 @@ const ANALYSIS: AnalysisView = {
 };
 
 describe("new analysis", () => {
-  test("the kind comes first: all five kinds", async () => {
+  test("the kind comes first: all six kinds", async () => {
     render(<NewAnalysisFlow project={1} folders={[]} onClose={() => undefined} onCreated={() => undefined} />);
     const kinds = screen.getByRole("radiogroup", { name: "Kind of analysis" });
-    expect(within(kinds).getAllByRole("radio")).toHaveLength(5);
+    expect(within(kinds).getAllByRole("radio")).toHaveLength(6);
+    expect(within(kinds).getByRole("radio", { name: /Business rules/ })).toBeEnabled();
     expect(within(kinds).getByRole("radio", { name: /Match analysis/ })).toBeEnabled();
     expect(within(kinds).getByRole("radio", { name: /Correlation/ })).toBeEnabled();
     await userEvent.click(within(kinds).getByRole("radio", { name: /Redundancy/ }));

@@ -56,6 +56,14 @@ is. The kit's match analysis blocks on `postal_code` with two rules (*person*: n
 e-mail, birth date, phone) and must find at least 95 % of the pairs of one person's rows, with at most 2 % of the rows
 in a group with another person.
 
+## Business rules (0.7.0)
+
+`expected/rules.json` holds five rules and what they find. On `customers`: *Known status* (an installation rule,
+`status IN ('active', 'inactive', 'blocked')`, 88 rows fail), *Born before 2027* (564 fail) and *E-mail has an @*
+(295 fail); 9,069 of the 10,000 customers meet all three. On `orders`, joined to `customers` on `customer_id`:
+*Customer exists* (170 fail: the 150 unknown customers and the 20 orders without one) and *Customer is active*
+(`b.status = 'active'`, 3,452 fail); 26,548 of the 30,000 orders meet both.
+
 ## Start the sample databases
 
 They join the studio's Docker network, so the studio must be installed:
@@ -84,7 +92,9 @@ a connection to each database, the project pattern *ISO country code*, an analys
 figures, and checks the rows behind five of them (nulls, blanks, the default value, the e-mails that don't match, a
 country value). Then, on each database, the redundancy analysis *Orders to customers* and the dependency analysis
 *Customer dependencies*, with the rows behind them; and, with both databases, *Orders on postgres to customers on
-mysql* (table B on another connection):
+mysql* (table B on another connection). The kit's rules are made in the libraries (the installation rule through the
+admin path) and checked by the table analyses *Customer rules on …* and *Order rules on …*, with the rows failing the
+first rule; *Order rules across connections* checks a rule whose joined table is on the other database:
 
 ```
 Project DQ test kit (1) on http://localhost:8090
@@ -106,8 +116,13 @@ Project DQ test kit (1) on http://localhost:8090
   postgres matching: all 4 figures match
   Orders correlations on postgres: run 34 SUCCEEDED in 0.1 s, 13 queries
   postgres correlations: all 56 figures match
+  Customer rules on postgres: run 46 SUCCEEDED in 0.0 s, score 90.69 %
+  Order rules on postgres: run 47 SUCCEEDED in 1.8 s, score 88.49 %
+  postgres business rules: all 21 figures match
   ...
   across connections: all 13 figures match
+  Order rules across connections: run 56 SUCCEEDED in 0.1 s, score 99.43 %
+  rules across connections: all 6 figures match
 ```
 
 The databases load `sql/` only when their volume is empty: after an update of the kit, load them again with

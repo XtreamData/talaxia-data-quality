@@ -4,7 +4,7 @@ Profiling the tables of databases: which values are missing, duplicated, out of 
 application beside [Talaxia Web Studio](https://github.com/XtreamData/talaxia-web-studio) and the
 [Talaxia Ops Center](https://github.com/XtreamData/talaxia-ops-center).
 
-Version **0.6.0** (see [CHANGELOG.md](CHANGELOG.md)). Status: **prototype, stage 1 in progress**. While it is a
+Version **0.6.0** (see [CHANGELOG.md](CHANGELOG.md)). Status: **prototype; stages 1 and 3 done, stage 2 in progress**. While it is a
 prototype, Data Quality stands alone: its own users, roles, projects and storage (one SQLite file). It borrows one thing
 from Talaxia: the JDBC drivers, which the studio keeps and administrators upload in the Ops Center. Joining the Ops
 Center (one sign-in, users, projects, settings, audit trail) comes after the prototype.
@@ -20,6 +20,12 @@ indicators and patterns come from Talaxie Open Studio for Data Quality
 | 0.1.0 | App, SQLite storage, sign-in, Administration (users, projects and roles, settings, backups, audit log), Explorer, connections (known databases and generic JDBC with a SQL flavour, Test connection, tables and columns), drivers from the studio | done |
 | 0.2.0 | Column analysis: editor, run, results; simple, text and summary statistics, value frequency; test kit on PostgreSQL and MySQL | done |
 | 0.3.0 | Pattern and date frequency, pattern matching and the pattern library; drill-down to rows; history and compare; test kit with patterns and drill-down | done |
+| 0.4.0 | Redundancy (also across two connections) and functional dependency analyses, with their rows | done |
+| 0.5.0 | Match analysis: blocking, rules, Try it, groups to review | done |
+| 0.6.0 | Correlation analysis: numeric, date and nominal | done |
+| 0.7.0 | Business rules: installation and project libraries, joins, Try it; table analysis with failing rows | in progress |
+| 0.8.0 | Schedules and trends | planned |
+| 0.9.0 | Thresholds and in-app alerts | planned |
 | later | CSV export; test kit on Oracle, SQL Server, Snowflake | not planned yet |
 
 ## Install with Docker Compose

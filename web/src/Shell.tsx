@@ -3,6 +3,7 @@ import { api, ROLE_LABEL, type AnalysisRow, type Me, type MyProject } from "./ap
 import { AnalysisPage } from "./analyses/AnalysisPage";
 import { kindIcon, kindLabel, NewAnalysisFlow } from "./analyses/Relations";
 import { PatternsPage } from "./analyses/PatternsPage";
+import { RulesPage } from "./analyses/RulesPage";
 import { AboutDialog } from "./AboutDialog";
 import { AdminPages } from "./admin/AdminPages";
 import { ConnectionPage } from "./ConnectionPage";
@@ -88,6 +89,15 @@ export function Shell({ me, onMeChanged, onSignedOut }: { me: Me; onMeChanged: (
     return () => window.removeEventListener("hashchange", load);
   }, [project]);
 
+  const [ruleCounts, setRuleCounts] = useState<{ installation: number; project: number } | null>(null);
+  useEffect(() => {
+    if (!project) return;
+    const load = () => api.rules(project.id).then((l) => setRuleCounts({ installation: l.installation.length, project: l.project.length })).catch(() => undefined);
+    load();
+    window.addEventListener("dq-rules-changed", load);
+    return () => window.removeEventListener("dq-rules-changed", load);
+  }, [project]);
+
   const signOut = async () => {
     try {
       await api.logout();
@@ -129,6 +139,8 @@ export function Shell({ me, onMeChanged, onSignedOut }: { me: Me; onMeChanged: (
     page = <ConnectionsPage project={project} onChanged={(n) => setConnectionCount(n)} />;
   } else if (route.page === "patterns") {
     page = <PatternsPage project={project} selected={route.pattern} />;
+  } else if (route.page === "rules") {
+    page = <RulesPage project={project} admin={me.admin} selected={route.rule} />;
   } else {
     page = <ConnectionPage project={project} connectionId={route.connection} />;
   }
@@ -272,6 +284,13 @@ export function Shell({ me, onMeChanged, onSignedOut }: { me: Me; onMeChanged: (
                         <span className="mono" style={{ color: "var(--ops)" }}>{"</>"}</span>
                         <span className="ellipsis">{project.name} patterns</span>
                         {patternCounts && <span className="count">{patternCounts.project}</span>}
+                      </a>
+                    </li>
+                    <li>
+                      <a href={href({ page: "rules", project: project.id })} style={{ paddingLeft: 24 }} className={route.page === "rules" ? "sel" : ""}>
+                        <FolderIcon />
+                        Business rules
+                        {ruleCounts && <span className="count">{ruleCounts.installation + ruleCounts.project}</span>}
                       </a>
                     </li>
                   </ul>
