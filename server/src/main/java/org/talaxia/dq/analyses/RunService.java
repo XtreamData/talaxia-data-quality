@@ -38,6 +38,7 @@ public class RunService {
     private final Settings settings;
     private final Runner runner;
     private final Patterns patterns;
+    private final Rules rules;
     private final Map<Long, Runner.Stop> running = new ConcurrentHashMap<>();
     private final Map<Long, String> timedOut = new ConcurrentHashMap<>();
     private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(r -> {
@@ -46,7 +47,9 @@ public class RunService {
         return t;
     });
 
-    public RunService(Runs runs, Analyses analyses, Connections connections, Secrets secrets, Settings settings, Runner runner, Patterns patterns) {
+    public RunService(Runs runs, Analyses analyses, Connections connections, Secrets secrets, Settings settings, Runner runner, Patterns patterns,
+            Rules rules) {
+        this.rules = rules;
         this.patterns = patterns;
         this.runs = runs;
         this.analyses = analyses;
@@ -128,7 +131,8 @@ public class RunService {
                 flavourB = cb.flavour();
             }
             Runner.Job job = new Runner.Job(r.id(), target, c.flavour(), a.containerKind(), a.container(), a.table(), d,
-                    Math.max(1, settings.number("queriesPerAnalysis")), Math.max(1, settings.number("queryTimeoutMinutes")) * 60, used, targetB, flavourB, limits(settings));
+                    Math.max(1, settings.number("queriesPerAnalysis")), Math.max(1, settings.number("queryTimeoutMinutes")) * 60, used, targetB, flavourB, limits(settings),
+                    d.rules() == null ? null : context(a.projectId(), a.connectionId(), d.rules()));
             runner.run(job, new Runner.Listener() {
                 @Override
                 public void started(String product, int queries) {
@@ -180,6 +184,23 @@ public class RunService {
         }
     }
 
+    /** The rules of a table analysis, as they are now, and the connections their joins reach beyond the analysis's own. */
+    RulesRun.Context context(long projectId, long connectionId, Analyses.RuleSet set) {
+        List<Rules.Rule> list = new java.util.ArrayList<>();
+        Map<Long, Jdbc.Target> others = new LinkedHashMap<>();
+        for (String ref : set.refs()) {
+            Rules.Rule r = rules.find(projectId, ref).orElseThrow(() -> new IllegalStateException("The rule " + ref + " is gone from the library."));
+            list.add(r);
+            Long other = r.join() == null ? null : r.join().connectionId();
+            if (other != null && other != connectionId && !others.containsKey(other)) {
+                Connections.Stored c = connections.find(projectId, other)
+                        .orElseThrow(() -> new IllegalStateException("The connection of rule " + r.name() + "'s join is gone."));
+                others.put(other, new Jdbc.Target(c.url(), c.driver(), c.driverClass(), c.username(), secrets.decrypt(c.passwordEnc()), c.schema()));
+            }
+        }
+        return new RulesRun.Context(List.copyOf(list), others);
+    }
+
     /** A match run's limits, from Settings: never above 200,000 rows. */
     static Runner.MatchLimits limits(Settings settings) {
         return new Runner.MatchLimits(Math.min(200_000, Math.max(1000, settings.number("matchRows"))), Math.max(50, settings.number("matchBlockRows")));
@@ -199,6 +220,18 @@ public class RunService {
             if (r.ok() && r.value() != null) f.put(r.column() + "\u0000" + r.indicator(), r.value());
         }
         if ("correlation".equals(kind)) return out; // a correlation describes: no score
+        if ("rules".equals(kind)) {
+            String all = f.get("\u0000rules:allMet");
+            if (rows != null && rows > 0) {
+                for (String ref : d.rules().refs()) {
+                    String rr = f.get(ref + "\u0000rule:rows");
+                    String met = f.get(ref + "\u0000rule:met");
+                    if (rr != null && met != null && Long.parseLong(rr) > 0) out.put(ref, 100.0 * Long.parseLong(met) / Long.parseLong(rr));
+                }
+                if (all != null) out.put("", 100.0 * Long.parseLong(all) / rows);
+            }
+            return out;
+        }
         if ("match".equals(kind)) {
             String read = f.get("\u0000match:rowsRead");
             String grouped = f.get("\u0000match:rowsInGroups");

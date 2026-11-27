@@ -49,7 +49,7 @@ public class Analyses {
     }
 
     /** The kinds of analysis; match and correlation come in later releases. */
-    public static final List<String> KINDS = List.of("column", "redundancy", "dependency", "match", "correlation");
+    public static final List<String> KINDS = List.of("column", "redundancy", "dependency", "match", "correlation", "rules");
 
     /**
      * A redundancy analysis: the values of key columns of table A (the analysis's table) looked for in table B, which may
@@ -130,15 +130,24 @@ public class Analyses {
     public record Correlation(List<CorrelationItem> items) {
     }
 
-    /** What an analysis runs: the columns of a column analysis, or its redundancy, dependencies, matching or correlations. */
+    /** A table analysis: the business rules it checks, by reference (i:<id> the installation's, p:<id> the project's). */
+    public record RuleSet(List<String> refs) {
+    }
+
+    /** What an analysis runs: the columns of a column analysis, or its redundancy, dependencies, matching, correlations or rules. */
     public record Definition(List<ColumnDef> columns, String rowFilter, int frequencyValues, Redundancy redundancy, Dependency dependency,
-            Match match, Correlation correlation) {
+            Match match, Correlation correlation, RuleSet rules) {
         public Definition(List<ColumnDef> columns, String rowFilter, int frequencyValues) {
-            this(columns, rowFilter, frequencyValues, null, null, null, null);
+            this(columns, rowFilter, frequencyValues, null, null, null, null, null);
         }
 
         public Definition(List<ColumnDef> columns, String rowFilter, int frequencyValues, Redundancy redundancy, Dependency dependency, Match match) {
-            this(columns, rowFilter, frequencyValues, redundancy, dependency, match, null);
+            this(columns, rowFilter, frequencyValues, redundancy, dependency, match, null, null);
+        }
+
+        public Definition(List<ColumnDef> columns, String rowFilter, int frequencyValues, Redundancy redundancy, Dependency dependency, Match match,
+                Correlation correlation) {
+            this(columns, rowFilter, frequencyValues, redundancy, dependency, match, correlation, null);
         }
 
         public Definition {
@@ -148,14 +157,14 @@ public class Analyses {
         /** column, redundancy, dependency or match. */
         public static String kindOf(Definition d) {
             return d.redundancy() != null ? "redundancy" : d.dependency() != null ? "dependency" : d.match() != null ? "match"
-                    : d.correlation() != null ? "correlation" : "column";
+                    : d.correlation() != null ? "correlation" : d.rules() != null ? "rules" : "column";
         }
     }
 
     /** What a Data Steward sends. kind: column (the default), redundancy or dependency. containerKind: schema, catalog (MySQL) or none. */
     public record Body(String name, String folder, String kind, Long connectionId, String containerKind, String container, String table,
             List<ColumnDef> columns, String rowFilter, Integer frequencyValues, Redundancy redundancy, Dependency dependency, Match match,
-            Correlation correlation) {
+            Correlation correlation, RuleSet rules) {
         public String kindValue() {
             return kind == null || kind.isBlank() ? "column" : kind;
         }
@@ -310,7 +319,8 @@ public class Analyses {
             case "match" -> new Definition(List.of(), rowFilter(b.rowFilter()), 20, null, null, match(b.match()));
             case "correlation" -> new Definition(List.of(), rowFilter(b.rowFilter()), frequencyValues(b, defaultFrequencyValues), null, null, null,
                     correlation(b.correlation()));
-            default -> throw new IllegalArgumentException("kind: column, redundancy, dependency, match or correlation.");
+            case "rules" -> new Definition(List.of(), rowFilter(b.rowFilter()), 20, null, null, null, null, ruleSet(b.rules()));
+            default -> throw new IllegalArgumentException("kind: column, redundancy, dependency, match, correlation or rules.");
         };
     }
 
@@ -355,6 +365,16 @@ public class Analyses {
             out.add(c);
         }
         return new Dependency(List.copyOf(out), d.nulls());
+    }
+
+    static RuleSet ruleSet(RuleSet r) {
+        if (r == null || r.refs() == null || r.refs().isEmpty()) throw new IllegalArgumentException("Choose at least one rule.");
+        List<String> refs = new ArrayList<>(new LinkedHashSet<>(r.refs()));
+        if (refs.size() > 200) throw new IllegalArgumentException("A table analysis checks at most 200 rules.");
+        for (String ref : refs) {
+            if (ref == null || !ref.matches("[ip]:\\d+")) throw new IllegalArgumentException("There is no rule " + ref + ".");
+        }
+        return new RuleSet(List.copyOf(refs));
     }
 
     static Correlation correlation(Correlation c) {

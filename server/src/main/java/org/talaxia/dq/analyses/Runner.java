@@ -21,16 +21,24 @@ public interface Runner {
      */
     record Job(long runId, Jdbc.Target target, String flavour, String containerKind, String container, String table, Analyses.Definition definition,
             int parallel, int queryTimeoutSeconds, java.util.Map<String, Patterns.Pattern> patterns, Jdbc.Target targetB, String flavourB,
-            MatchLimits limits) {
+            MatchLimits limits, RulesRun.Context rules) {
         Job(long runId, Jdbc.Target target, String flavour, String containerKind, String container, String table, Analyses.Definition definition,
                 int parallel, int queryTimeoutSeconds, java.util.Map<String, Patterns.Pattern> patterns) {
-            this(runId, target, flavour, containerKind, container, table, definition, parallel, queryTimeoutSeconds, patterns, null, null, MatchLimits.DEFAULT);
+            this(runId, target, flavour, containerKind, container, table, definition, parallel, queryTimeoutSeconds, patterns, null, null, MatchLimits.DEFAULT,
+                    null);
         }
 
         Job(long runId, Jdbc.Target target, String flavour, String containerKind, String container, String table, Analyses.Definition definition,
                 int parallel, int queryTimeoutSeconds, java.util.Map<String, Patterns.Pattern> patterns, Jdbc.Target targetB, String flavourB) {
             this(runId, target, flavour, containerKind, container, table, definition, parallel, queryTimeoutSeconds, patterns, targetB, flavourB,
-                    MatchLimits.DEFAULT);
+                    MatchLimits.DEFAULT, null);
+        }
+
+        Job(long runId, Jdbc.Target target, String flavour, String containerKind, String container, String table, Analyses.Definition definition,
+                int parallel, int queryTimeoutSeconds, java.util.Map<String, Patterns.Pattern> patterns, Jdbc.Target targetB, String flavourB,
+                MatchLimits limits) {
+            this(runId, target, flavour, containerKind, container, table, definition, parallel, queryTimeoutSeconds, patterns, targetB, flavourB, limits,
+                    null);
         }
     }
 

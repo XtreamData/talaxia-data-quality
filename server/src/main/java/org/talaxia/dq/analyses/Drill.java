@@ -44,8 +44,10 @@ public class Drill {
     private final Jdbc jdbc;
     private final Patterns patterns;
     private final Settings settings;
+    private final RunService runService;
 
-    public Drill(Connections connections, Secrets secrets, Jdbc jdbc, Patterns patterns, Settings settings) {
+    public Drill(Connections connections, Secrets secrets, Jdbc jdbc, Patterns patterns, Settings settings, @org.springframework.context.annotation.Lazy RunService runService) {
+        this.runService = runService;
         this.connections = connections;
         this.secrets = secrets;
         this.jdbc = jdbc;
@@ -57,6 +59,7 @@ public class Drill {
         if (d.redundancy() != null) return redundancy(a, d, r);
         if (d.dependency() != null) return dependency(a, d, r);
         if (d.correlation() != null) return correlation(a, d, r);
+        if (d.rules() != null) return failing(a, d, r);
         Analyses.ColumnDef col = d.columns().stream().filter(c -> c.name().equals(r.column())).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("The analysis has no column " + r.column() + "."));
         Connections.Stored s = connections.find(a.projectId(), a.connectionId()).orElseThrow(() -> new IllegalStateException("The connection is gone."));
@@ -254,6 +257,27 @@ public class Drill {
             }
             String text = "SELECT *" + q.from(condition) + " ORDER BY " + q.determinant + ", " + q.dependent;
             return select(c, job, text, params, null);
+        } catch (SQLException e) {
+            throw new Jdbc.SourceError(Jdbc.sqlMessage(e));
+        }
+    }
+
+    /** A table analysis: kind failed, column a rule's ref ('' for any rule of the analysis's connection). */
+    private Rows failing(Analyses.Analysis a, Analyses.Definition d, Request r) {
+        if (!"failed".equals(r.kind())) throw new IllegalArgumentException("kind: failed.");
+        RulesRun.Context ctx = runService.context(a.projectId(), a.connectionId(), d.rules());
+        Rules.Rule rule = null;
+        if (r.column() != null && !r.column().isEmpty()) {
+            rule = ctx.rules().stream().filter(x -> x.ref().equals(r.column())).findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("The analysis has no rule " + r.column() + "."));
+        }
+        Jdbc.Target ta = target(a.projectId(), a.connectionId());
+        Runner.Job job = new Runner.Job(0, ta, flavour(a.projectId(), a.connectionId()), a.containerKind(), a.container(), a.table(), d, 1,
+                Math.max(1, settings.number("queryTimeoutMinutes")) * 60, Map.of(), null, null, Runner.MatchLimits.DEFAULT, ctx);
+        try (Connection c = jdbc.open(ta)) {
+            DatabaseMetaData md = c.getMetaData();
+            LocalRunner.Sql sql = new LocalRunner.Sql(job, quote(md), LocalRunner.version(md));
+            return new RulesRun(job, c, sql, jdbc, new Runner.Stop()).failing(rule, ROWS);
         } catch (SQLException e) {
             throw new Jdbc.SourceError(Jdbc.sqlMessage(e));
         }
