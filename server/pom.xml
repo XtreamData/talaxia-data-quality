@@ -11,7 +11,7 @@
   </parent>
   <groupId>org.talaxia</groupId>
   <artifactId>talaxia-dq-server</artifactId>
-  <version>0.6.0</version>
+  <version>0.7.0</version>
   <name>Talaxia Data Quality Server</name>
   <description>Server of Talaxia Data Quality: profiling database tables</description>
   <properties>
